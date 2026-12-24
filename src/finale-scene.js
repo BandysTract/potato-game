@@ -6,7 +6,7 @@ import { createAnimatedMaterial, cycleFrame, updateAnimatedMap } from './animati
 export function createFamilyFinale(scene, painted, shadowMap) {
   const group = new THREE.Group();
   group.name = 'family-dance-finale'; group.visible = false; scene.add(group);
-  const materials = [], geometries = [], textures = [];
+  const materials = [], geometries = [];
   const right = new THREE.Vector3(Math.SQRT1_2, 0, -Math.SQRT1_2);
   const toward = new THREE.Vector3(Math.SQRT1_2, 0, Math.SQRT1_2);
   const up = new THREE.Vector3();
@@ -63,12 +63,8 @@ export function createFamilyFinale(scene, painted, shadowMap) {
   const hana = person('dancing-hana', painted.hanaDance[0], 3.15);
   const john = person('dancing-john', painted.actions[10], 3.3);
   const percy = person('dancing-percy', painted.cat[5], 1.45);
-  const babyFrameCount = 32;
-  const babyFrames = Array.from({ length: babyFrameCount }, (_, index) => {
-    const texture = babyCotFrame(index / babyFrameCount); textures.push(texture); return texture;
-  });
-  const aldo = person('dancing-aldo-in-cot', babyFrames[0], 3.15);
-  aldo.scale.y = 2.46;
+  const babyFrames = painted.aldo.slice(4);
+  const aldo = person('dancing-aldo-in-cot', painted.aldo[0], 2.65);
   const johnShadow = floorShadow(-2.9, adultDepth, 1.7, 1);
   const hanaShadow = floorShadow(2.5, adultDepth, 1.7, 1);
   floorShadow(-.8, cotDepth, 2.65, 1.4);
@@ -137,8 +133,9 @@ export function createFamilyFinale(scene, painted, shadowMap) {
     hana.scale.set(3.15 * (1 + Math.abs(sway) * .025), 3.15, 1);
     place(hanaShadow, 2.55 - sway * .23, .065, adultDepth);
     place(aldo, -.75, .07, cotDepth);
-    // More sampled poses preserve the original loop's duration.
-    aldo.material.map = babyFrames[reducedMotion ? babyFrameCount / 4 : started ? cycleFrame(danceTime, 8 / 7.6, babyFrameCount) : 0];
+    const babyPose = reducedMotion ? babyFrames[0]
+      : started ? babyFrames[cycleFrame(danceTime, 8 / 7.6, babyFrames.length)] : painted.aldo[0];
+    updateAnimatedMap(aldo.material, babyPose, danceTime, reducedMotion || !game.dancePlaying);
     place(percy, 1.02 + hop * .3, .03 + hop * .32, catDepth);
     updateAnimatedMap(percy.material, painted.cat[hop > .3 ? 5 : 2], danceTime, reducedMotion || !game.dancePlaying);
     percy.material.rotation = hop * -.12;
@@ -159,57 +156,7 @@ export function createFamilyFinale(scene, painted, shadowMap) {
     projectorBounds: () => bounds,
     dispose() {
       geometries.forEach(value => value.dispose()); materials.forEach(value => value.dispose());
-      textures.forEach(value => value.dispose()); scene.remove(group);
+      scene.remove(group);
     },
   };
-}
-
-function babyCotFrame(position) {
-  const canvas = document.createElement('canvas'); canvas.width = 384; canvas.height = 300;
-  const c = canvas.getContext('2d'); c.lineCap = 'round'; c.lineJoin = 'round';
-  const phase = position * Math.PI * 2;
-  const ellipse = (x, y, rx, ry, color, angle = 0) => {
-    c.fillStyle = color; c.beginPath(); c.ellipse(x, y, rx, ry, angle, 0, Math.PI * 2); c.fill();
-  };
-  const line = (points, color, width) => {
-    c.strokeStyle = color; c.lineWidth = width; c.beginPath();
-    points.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y)); c.stroke();
-  };
-  const shape = (points, color) => {
-    c.fillStyle = color; c.beginPath(); points.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y)); c.closePath(); c.fill();
-  };
-  // Aldo stays on his back. Separate bent legs and tiny fists change pose while
-  // the mattress, rails, torso, and head stay still.
-  const wood = c.createLinearGradient(60, 90, 330, 270); wood.addColorStop(0, '#e0c391'); wood.addColorStop(1, '#987347');
-  for (const x of [58, 315]) line([[x, 99], [x, 285]], wood, 12);
-  shape([[56, 126], [288, 100], [330, 161], [96, 192]], '#b49364');
-  shape([[64, 136], [285, 112], [319, 160], [99, 185]], '#eee6cc');
-  line([[73, 139], [284, 117], [308, 156]], '#fff5dd', 4);
-  ellipse(183, 151, 30, 19, '#d4d8b9', -.05);
-  for (const side of [-1, 1]) {
-    const kick = Math.sin(phase + (side < 0 ? Math.PI : 0));
-    const kneeY = 131 + side * 11 - Math.max(0, kick) * 23;
-    const footX = 247 + kick * 12, footY = 144 + side * 12 - Math.max(0, kick) * 34;
-    line([[201, 151 + side * 7], [220, kneeY], [footX, footY]], '#d2d6b4', 17);
-    line([[203, 151 + side * 7], [220, kneeY], [footX, footY]], '#f0e7ca', 12);
-    ellipse(footX + 2, footY - 2, 9, 5.5, '#edc49e', -.2);
-    const handX = 166 + side * 25, handY = 118 - Math.max(0, -kick) * 14;
-    line([[178, 146 + side * 8], [183 + side * 22, 126], [handX, handY]], '#e5bb99', 9);
-    ellipse(handX, handY - 2, 5.5, 6.5, '#efc9a7', -.2);
-  }
-  const skin = c.createRadialGradient(135, 139, 2, 142, 152, 25);
-  skin.addColorStop(0, '#f5d0ad'); skin.addColorStop(1, '#cd997c');
-  ellipse(143, 151, 22, 25, skin, -.25);
-  line([[128, 133], [139, 129], [148, 133]], '#a37b53', 2);
-  line([[129, 150], [134, 152], [139, 149]], '#78604c', 1.3);
-  line([[146, 149], [151, 151], [155, 148]], '#78604c', 1.3);
-  ellipse(143, 163, 5, 3, '#b87860', -.1);
-  ellipse(129, 158, 4, 2, '#d99880');
-  for (const x of [102, 146, 190, 234, 278, 322]) line([[x, 173 - (x - 102) * .11], [x, 252 - (x - 102) * .11]], wood, 8);
-  line([[94, 181], [331, 155]], wood, 13); line([[94, 255], [331, 229]], wood, 12);
-  line([[58, 126], [95, 182]], wood, 12); line([[58, 208], [95, 254]], wood, 12);
-  for (const [x, y] of [[58, 103], [95, 157], [315, 78], [332, 131]]) ellipse(x, y, 8, 9, '#d5b784');
-  line([[97, 179], [329, 153]], '#f1d7a7', 3);
-  const texture = new THREE.CanvasTexture(canvas); texture.colorSpace = THREE.SRGBColorSpace;
-  return texture;
 }

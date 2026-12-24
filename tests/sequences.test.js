@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { SEQUENCES, createSequenceGame } from '../src/sequences.js';
-import { answerQuiz, chooseSong, finishConversation, getNearby, step } from '../src/game.js';
+import { actOnGardenPuzzle, answerQuiz, chooseSong, finishConversation, getNearby, step } from '../src/game.js';
 import { BOUNDS, CREATURES, FAIRIES, HOME, HOUSE_BOUNDS, HOUSE_OBSTACLES, HOUSE_TARGETS, OBSTACLES, POTATOES, SONGS, SONG_SITES } from '../src/data.js';
 import { QUIZZES } from '../src/quizzes.js';
 
@@ -57,6 +57,9 @@ test('all fairy entries can begin and finish their actual learning sequence', ()
     assert.equal(game.activeSong?.kind, 'learn');
     assert.equal(game.activeSong?.songId, song.id);
     step(game, {}, game.activeSong.duration);
+    assert.deepEqual(game.pendingCalls, [song.id]);
+    interact(game);
+    step(game, {}, game.activeSong.duration);
     assert.deepEqual(game.tears, [fairy.id]);
     assert.deepEqual(game.learnedSongs, [song.id]);
   }
@@ -76,8 +79,11 @@ test('all garden entries have the real prerequisites and can restore the garden'
     }
     interact(game);
     assert.equal(game.songSite, site.id);
+    assert.equal(chooseSong(game, site.songId), false, 'Prepared gardens still need their arrangement.');
+    assert.equal(actOnGardenPuzzle(game, { siteId: site.id, action: 'help' }), true);
     assert.equal(chooseSong(game, site.songId), true);
     step(game, {}, game.activeSong.duration);
+    if (site.id === 'cottage') assert.equal(actOnGardenPuzzle(game, { siteId: site.id, action: 'move', value: 'spout' }), true);
     assert.ok(game.restoredSites.includes(site.id));
     if (site.potatoId) {
       step(game, {}, .05);

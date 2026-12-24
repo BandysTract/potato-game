@@ -111,6 +111,35 @@ async function ready(app) {
   return player;
 }
 
+test('the dance return button uses the current title token and stays unavailable during departure', () => {
+  const app = finale();
+  try {
+    app.bounds.visible = false;
+    app.view.titleToken = 'first';
+    app.update();
+    const button = app.find('[data-finale-title]');
+    assert.ok(button, 'The dance must offer a visible route back to the title.');
+    assert.equal(button.textContent, 'Back to the title');
+    button.click();
+    assert.deepEqual(app.actions, ['title:first']);
+    app.view.titleToken = 'second';
+    app.game.language = 'cs';
+    app.update();
+    assert.equal(button.textContent, 'Zpět na úvod');
+    button.click();
+    assert.equal(app.actions.at(-1), 'title:second');
+    app.view.titleBusy = true;
+    app.update();
+    button.click();
+    assert.equal(app.actions.length, 2, 'A pending departure cannot be requested twice.');
+    app.view.titleBusy = false;
+    app.view.overlay = 'admin';
+    app.update();
+    button.click();
+    assert.equal(app.actions.length, 2, 'A hidden ending cannot request departure.');
+  } finally { app.controller.dispose(); }
+});
+
 test('the video loads only for the dance ending after the projector is visible and the game has focus', async () => {
   const app = finale();
   try {

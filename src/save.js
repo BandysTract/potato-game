@@ -7,13 +7,14 @@ export const SAVE_DB = 'pec-adventure';
 export const SAVE_DB_VERSION = 1;
 export const SAVE_STORE = 'walks';
 export const SAVE_KEY = 'current';
-export const SAVE_FORMAT = 1;
+export const SAVE_FORMAT = 2;
 export const MAX_SAVE_BYTES = 65536;
 
 const CHECKPOINTS = ['forest', 'house', 'supper'];
 const MODES = ['unclaimed', 'normal', 'study', 'unsaved'];
 const PAYLOAD_KEYS = ['format', 'revision', 'checkpoint', 'player', 'potatoes', 'tears', 'learnedSongs', 'restoredSites',
   'houseStep', 'dialogueNext', 'quizCompleted', 'talked', 'percyPets', 'preferences'];
+const STORY_KEYS = [...PAYLOAD_KEYS, 'pendingCalls', 'singers', 'meadowFlowers', 'rainSound'];
 const PLAYER_KEYS = ['x', 'z', 'facing', 'direction'];
 const PREFERENCE_KEYS = ['language', 'sound', 'guidance'];
 const ANIMALS = CREATURES.map(({ id }) => id);
@@ -63,6 +64,10 @@ export function createSnapshot(game, preferences, revision) {
     talked: [...game.talked],
     percyPets: game.percyPets,
     preferences: { language: preferences.language, sound: preferences.sound, guidance: preferences.guidance },
+    pendingCalls: [...game.pendingCalls],
+    singers: [...game.singers],
+    meadowFlowers: game.meadowFlowers,
+    rainSound: game.rainSound,
   };
 }
 
@@ -115,8 +120,8 @@ function positionClear({ x, z }, indoors) {
 }
 
 function payloadProblem(payload) {
-  if (!isRecord(payload) || !hasExactKeys(payload, PAYLOAD_KEYS)) return 'unexpected fields';
-  if (payload.format !== SAVE_FORMAT) return 'unknown format';
+  if (!isRecord(payload) || !hasExactKeys(payload, payload.format === 1 ? PAYLOAD_KEYS : STORY_KEYS)) return 'unexpected fields';
+  if (payload.format !== 1 && payload.format !== SAVE_FORMAT) return 'unknown format';
   if (typeof payload.revision !== 'string' || !payload.revision) return 'missing revision';
   if (!CHECKPOINTS.includes(payload.checkpoint)) return 'unknown checkpoint';
   for (const [key, allowed] of [['potatoes', POTATO_IDS], ['tears', FAIRY_IDS], ['learnedSongs', SONG_IDS],
@@ -138,6 +143,15 @@ function payloadProblem(payload) {
 
   // Cross-field rules follow completeSong, potatoAvailable, and the home gate, not the guidance text.
   const has = (list, id) => payload[list].includes(id);
+  // A walk started on version 1 may already have restored a garden without a keepsake.
+  if (payload.format === SAVE_FORMAT) {
+    const { pendingCalls, singers, meadowFlowers, rainSound } = payload;
+    if (idListProblem(pendingCalls, SONG_IDS) || pendingCalls.some(id => has('learnedSongs', id))) return 'invalid call';
+    if (idListProblem(singers, ['fox', 'owl', 'deer'])
+        || singers.length && (singers.length !== 3 || !has('restoredSites', 'woodland'))) return 'invalid singers';
+    if (meadowFlowers !== null && (!['blue', 'gold'].includes(meadowFlowers) || !has('restoredSites', 'meadow'))) return 'invalid flowers';
+    if (rainSound !== null && (!['can', 'spout'].includes(rainSound) || !has('restoredSites', 'cottage'))) return 'invalid rain sound';
+  }
   for (const song of SONGS) if (has('learnedSongs', song.id) !== has('tears', song.fairyId)) return 'tear and song differ';
   for (const site of SONG_SITES) {
     const restored = has('restoredSites', site.id);
@@ -175,6 +189,12 @@ export function restoreGame(payload, createGame) {
   game.tears = [...payload.tears];
   game.learnedSongs = [...payload.learnedSongs];
   game.restoredSites = [...payload.restoredSites];
+  if (payload.format === SAVE_FORMAT) {
+    game.pendingCalls = [...payload.pendingCalls];
+    game.singers = [...payload.singers];
+    game.meadowFlowers = payload.meadowFlowers;
+    game.rainSound = payload.rainSound;
+  }
   game.gardenWatered = payload.restoredSites.includes('cottage');
   game.houseStep = payload.houseStep;
   game.dialogueNext = Object.fromEntries(ANIMALS.map(id => [id, payload.dialogueNext[id]]));

@@ -46,6 +46,8 @@ async function normalWalk(idb, options = {}) {
   app.gesture((event) => app.action('newWalk', undefined, event));
   await quiet(idb);
   assert.equal(app.game.phase, 'playing');
+  assert.equal(app.view.overlay, 'opening');
+  app.action('story-walk');
   app.frame(0);
   return app;
 }
@@ -339,7 +341,7 @@ test('New walk from an empty title commits exactly once and becomes current only
     assert.equal(puts(idb), 1);
     assert.equal(decoded(idb).status, 'valid');
     assert.equal(decoded(idb).payload.checkpoint, 'forest');
-    assert.equal(app.view.overlay, null);
+    assert.equal(app.view.overlay, 'opening');
   } finally { app.dispose(); }
 });
 
@@ -376,7 +378,9 @@ test('another tab writing between the reread and the replacement is refused on t
       await quiet(idb);
       if (surface === 'ending') {
         app.gesture((event) => app.action('continue', undefined, event));
-        assert.equal(app.view.overlay, 'endingChoice', 'A finished save resumes at the ending chooser.');
+        assert.equal(app.view.overlay, 'supper');
+        app.action('story-end');
+        assert.equal(app.view.overlay, 'endingChoice');
         app.action('ending', 'goddess'); app.setReducedMotion(true); app.frame(0); app.frame(50);
         assert.equal(app.view.overlay, 'win');
         app.gesture((event) => app.action('restart', undefined, event));
@@ -457,6 +461,7 @@ test('a slow initial open after a voluntary unsaved start is closed and never hy
     assert.equal(app.game.language, 'cs', 'Late hydration is suppressed.');
     assert.ok(idb.connections().every((connection) => connection.closed || connection.closePending), 'The late connection is closed.');
     assert.equal(app.view.storage.status, 'Postup ve výpravě se neukládá. Nech kartu otevřenou a výpravu dokonči. Opětovným načtením přijdeš o neuložený postup.');
+    app.action('story-walk');
     app.action('pause'); app.gesture((event) => app.action('newWalk', undefined, event));
     assert.equal(app.view.storage.confirm.notice, 'Ukládání je pro tuto návštěvu vypnuté. Nová výprava se neuloží.');
   } finally { app.dispose(); }
@@ -558,7 +563,7 @@ test('selector copy follows the real save state', async () => {
   } finally { app.dispose(); }
 });
 
-test('a completed supper checkpoint resumes at the chooser without starting the video', async () => {
+test('a completed supper checkpoint resumes at the table without starting the video', async () => {
   // The record is prepared here. The browser route check resumes a supper reached by real play.
   const raw = supperRecord();
   const fresh = database(raw);
@@ -566,7 +571,7 @@ test('a completed supper checkpoint resumes at the chooser without starting the 
   try {
     await quiet(fresh);
     resumed.gesture((event) => resumed.action('continue', undefined, event));
-    assert.equal(resumed.view.overlay, 'endingChoice');
+    assert.equal(resumed.view.overlay, 'supper');
     assert.equal(resumed.game.ending, null);
     assert.equal(resumed.game.phase, 'won');
     resumed.frame(0);
@@ -583,12 +588,14 @@ test('every finalized quiz saves the rotation, including a question answered on 
     await quiet(idb);
     app.gesture((event) => app.action('newWalk', undefined, event));
     await quiet(idb);
+    app.action('story-walk');
     let time = 0;
     app.frame(time);
     for (let round = 1; round <= 5; round++) {
       gameModel.openQuiz(app.game, 'fox');
       app.frame(time += 50);
       quizAnswer(app, round % 2 === 0);
+      if (app.view.overlay === 'popstar') app.action('close');
       const before = puts(idb);
       app.action('dialogueFinish');
       await quiet(idb);
@@ -630,10 +637,11 @@ test('a study keeps its label through supper and the ending choice', async () =>
     await quiet(idb);
     jumpTo(app, 'serve'); app.frame(0);
     app.window.fire('keydown', { code: 'KeyE' }); app.frame(50);
-    finishActionForApp(app); app.frame(100);
+    assert.equal(app.view.overlay, 'kitchen');
+    app.action('story-cook', '4'); app.frame(100);
     assert.equal(app.view.overlay, 'supper');
     assert.equal(app.view.storage.studyStatus, 'Prohlídka scény. Postup se tu neukládá.');
-    app.action('supperContinue');
+    app.action('story-end');
     assert.equal(app.view.overlay, 'endingChoice');
     assert.equal(app.view.storage.studyStatus, 'Prohlídka scény. Postup se tu neukládá.');
   } finally { app.dispose(); }

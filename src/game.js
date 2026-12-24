@@ -3,6 +3,8 @@ import { HOUSE_ACTIVITIES } from './dialogues.js';
 import { QUIZZES, findQuiz } from './quizzes.js';
 import { placeName, t } from './i18n.js';
 import { performanceDuration } from './songs.js';
+import { createPuzzle, applyPuzzleAction, awaitingOutlet, isPuzzleReady, gardenKeepsake } from './garden-puzzles.js';
+import { getDirtbikeView, initializeDirtbike, stepDirtbike } from './dirtbike.js';
 
 const SPEED = 5;
 export const PLAYER_RADIUS = 0.45;
@@ -16,6 +18,7 @@ const giftsReady = (game) => POTATOES.every(({ id }) => game.potatoes.includes(i
 
 export function createGame(language = 'cs', random = Math.random) {
   return {
+    adventure: 'hana',
     language: language === 'en' ? 'en' : 'cs',
     phase: 'intro',
     ending: null,
@@ -27,7 +30,12 @@ export function createGame(language = 'cs', random = Math.random) {
     houseInteractionHeld: false,
     gardenWatered: false,
     learnedSongs: [],
+    pendingCalls: [],
+    singers: [],
+    meadowFlowers: null,
+    rainSound: null,
     restoredSites: [],
+    gardenPuzzles: {},
     activeSong: null,
     songSite: null,
     interactionHeld: false,
@@ -48,6 +56,10 @@ export function createGame(language = 'cs', random = Math.random) {
     messageTime: 0,
     elapsed: 0,
   };
+}
+
+export function createJohnGame(language = 'cs') {
+  return initializeDirtbike(createGame(language, () => 0));
 }
 
 export function setLanguage(game, language) {
@@ -119,6 +131,7 @@ function remainingTargets(game) {
 }
 
 export function getNearby(game) {
+  if (game.adventure === 'john') return null;
   const candidates = game.scene === 'house' ? [
     ...HOUSE_TARGETS.map((target, index) => ({ ...target, name: HOUSE_ACTIVITIES[index].name, type: 'house', ready: index === game.houseStep, completed: index < game.houseStep })),
     { ...HOUSE_CAT, type: 'cat', ready: true },
@@ -144,6 +157,7 @@ export function getNearby(game) {
 }
 
 export function getGoal(game) {
+  if (game.adventure === 'john') return getDirtbikeView(game).goal;
   if (game.scene === 'house') {
     const target = HOUSE_TARGETS[game.houseStep];
     return { ...target, type: 'house', label: t(game.language, HOUSE_ACTIVITIES[game.houseStep].label), distance: distanceTo(game.player, target) };
@@ -156,7 +170,7 @@ export function getGoal(game) {
     if (!nearest || distance < nearest.distance) {
       const label = target.type === 'potato' ? t(game.language, 'Find a potato: {place}', { place: placeName(game.language, target.name) })
         : target.type === 'fairy' ? t(game.language, 'Sing with {name}', { name: target.name })
-          : target.type === 'songSite' ? t(game.language, '{place}: needs a song', { place: placeName(game.language, target.name) })
+          : target.type === 'songSite' ? t(game.language, awaitingOutlet(game.gardenPuzzles[target.id]) ? '{place}: send water' : '{place}: needs a song', { place: placeName(game.language, target.name) })
             : t(game.language, 'Return to Hana’s cottage');
       nearest = { x: target.x, z: target.z, id: target.id, type: target.type, label, distance };
     }
@@ -171,10 +185,25 @@ export function cancelSong(game) {
   return game;
 }
 
+export function actOnGardenPuzzle(game, { siteId, action, value } = {}) {
+  const site = SONG_SITES.find(site => site.id === siteId);
+  if (game.adventure !== 'hana' || game.phase !== 'playing' || game.scene !== 'outdoors'
+      || game.conversation || game.activeSong || game.actionAnimation || !site || game.songSite !== siteId
+      || game.restoredSites.includes(siteId) || distanceTo(game.player, site) > REACH) return false;
+  const puzzle = game.gardenPuzzles[siteId];
+  if (!applyPuzzleAction(siteId, puzzle, action, value)) return false;
+  if (siteId === 'cottage' && puzzle.outlet) {
+    game.songSite = null;
+    restoreGarden(game, site);
+  }
+  return true;
+}
+
 export function chooseSong(game, songId) {
   const site = SONG_SITES.find(site => site.id === game.songSite);
   if (game.phase !== 'playing' || game.scene !== 'outdoors' || game.conversation || game.activeSong || game.actionAnimation
-      || !site || game.restoredSites.includes(site.id) || distanceTo(game.player, site) > REACH || !game.learnedSongs.includes(songId)) return false;
+      || !site || game.restoredSites.includes(site.id) || distanceTo(game.player, site) > REACH || !game.learnedSongs.includes(songId)
+      || !isPuzzleReady(site.id, game.gardenPuzzles[site.id])) return false;
   game.activeSong = { kind: 'restore', songId, targetId: site.id, elapsed: 0, duration: performanceDuration(songId, 'restore'), progress: 0 };
   game.songSite = null;
   return true;
@@ -182,23 +211,51 @@ export function chooseSong(game, songId) {
 
 function completeSong(game, performance) {
   // Practice is presentation only: no site, tear, inventory, or household change.
-  if (performance.kind === 'practice') return;
+  if (performance.kind === 'practice' || performance.kind === 'preview') return;
   if (performance.kind === 'learn') {
     const song = SONGS.find(song => song.id === performance.songId);
+    if (performance.phase === 'call') {
+      game.pendingCalls.push(song.id);
+      setMessage(game, '{name} waits for Hana’s answer.', { name: song.teacher });
+      return;
+    }
+    game.pendingCalls = game.pendingCalls.filter(id => id !== song.id);
     if (!game.learnedSongs.includes(song.id)) game.learnedSongs.push(song.id);
     if (!game.tears.includes(song.fairyId)) game.tears.push(song.fairyId);
     setMessage(game, 'You learned {song}. A fairy tear is safe in your jar.', { song: song.name }, 7);
     return;
   }
   const site = SONG_SITES.find(site => site.id === performance.targetId);
+  if (!site || game.restoredSites.includes(site.id) || !isPuzzleReady(site.id, game.gardenPuzzles[site.id])) return;
   if (site.songId !== performance.songId) { setMessage(game, game.learnedSongs.includes(site.songId) ? site.learnedClue : site.clue, {}, 7); return; }
-  if (site.id === 'cottage' && game.tears.length < 3) {
-    setMessage(game, 'The garden needs all 3 fairy tears. Visit the remaining fairies first.', {}, 7);
+  if (site.id === 'cottage') {
+    if (game.tears.length < 3) {
+      setMessage(game, 'The garden needs all 3 fairy tears. Visit the remaining fairies first.', {}, 7);
+      return;
+    }
+    game.gardenPuzzles.cottage.watered = true;
+    game.gardenPuzzles.cottage.notice = 'watered';
+    game.songSite = site.id;
     return;
   }
-  if (!game.restoredSites.includes(site.id)) game.restoredSites.push(site.id);
+  restoreGarden(game, site);
+}
+
+function restoreGarden(game, site) {
+  const keepsake = gardenKeepsake(site.id, game.gardenPuzzles[site.id]);
+  if (site.id === 'woodland') game.singers = [...keepsake];
+  if (site.id === 'meadow') game.meadowFlowers = keepsake;
+  if (site.id === 'cottage') game.rainSound = keepsake;
+  game.restoredSites.push(site.id);
   game.gardenWatered = game.restoredSites.includes('cottage');
   setMessage(game, site.message, {}, 7);
+}
+
+// The close-up and the room advance the same three household steps.
+export function cookAtTable(game) {
+  if (game.adventure !== 'hana' || game.phase !== 'playing' || game.scene !== 'house'
+      || game.houseStep < 2 || game.conversation || game.actionAnimation) return;
+  completeAction(game, { kind: HOUSE_TARGETS[game.houseStep].id });
 }
 
 function completeAction(game, action) {
@@ -272,6 +329,7 @@ function homeInstruction(game) {
 }
 
 export function step(game, input = {}, dt = 0) {
+  if (game.adventure === 'john') return stepDirtbike(game, input, dt, movePlayer);
   if (game.phase !== 'playing') return game;
   game.player.moving = false;
   if (game.conversation !== null || game.songSite) return game;
@@ -322,12 +380,19 @@ export function step(game, input = {}, dt = 0) {
     game.actionAnimation = { kind: 'gather', targetId: nearby.id, elapsed: 0, duration: 1.05, progress: 0 };
   } else if (nearby.type === 'fairy' && !nearby.learned) {
     const song = SONGS.find(song => song.fairyId === nearby.id);
-    game.activeSong = { kind: 'learn', songId: song.id, targetId: nearby.id, elapsed: 0, duration: performanceDuration(song.id, 'learn'), progress: 0 };
-    setMessage(game, 'Listen, then sing with {name}.', { name: nearby.name }, 7);
-  } else if (nearby.type === 'songSite' && !nearby.completed) game.songSite = nearby.id;
+    const phase = game.pendingCalls.includes(song.id) ? 'answer' : 'call';
+    game.activeSong = { kind: 'learn', phase, songId: song.id, targetId: nearby.id, elapsed: 0, duration: performanceDuration(song.id, 'learn'), progress: 0 };
+    setMessage(game, '', {}, 0);
+  } else if (nearby.type === 'songSite' && !nearby.completed) {
+    game.songSite = nearby.id;
+    game.gardenPuzzles[nearby.id] ??= createPuzzle(nearby.id);
+  }
   else if (nearby.type === 'practice') {
     const song = SONGS.find(song => song.id === nearby.songId);
-    if (!nearby.learned) setMessage(game, 'Learn the {song} from {name} first.', { song: song.name.toLowerCase(), name: song.teacher }, 6);
+    if (!nearby.learned && nearby.response === 'bird') {
+      game.activeSong = { kind: 'preview', songId: song.id, targetId: nearby.id, elapsed: 0, duration: performanceDuration(song.id, 'preview'), progress: 0 };
+      setMessage(game, 'The bird knows half the song. Běla knows the rest.', {}, 6);
+    } else if (!nearby.learned) setMessage(game, 'Learn the {song} from {name} first.', { song: song.name.toLowerCase(), name: song.teacher }, 6);
     else game.activeSong = { kind: 'practice', songId: song.id, targetId: nearby.id, elapsed: 0, duration: performanceDuration(song.id, 'practice'), progress: 0 };
   }
   else if (nearby.type === 'creature') openQuiz(game, nearby.id);

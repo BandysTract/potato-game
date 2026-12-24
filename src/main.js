@@ -1,5 +1,15 @@
 import './style.css';
-import { createGame, startGame, step, getNearby, getGoal, finishConversation, setLanguage, setMessage, chooseSong, cancelSong, answerQuiz } from './game.js';
+import './navigation.css';
+import './storybook.css';
+import './front-door.css';
+import { walkingInput, stopWalking, walkTo, selectLandmark, guidedGoal } from './navigation.js';
+import { createStory, storyAction } from './storybook.js';
+import './popstar.css';
+import './garden-puzzles.css';
+import './family-dialogue.css';
+import { createPopstar } from './popstar.js';
+import { findQuiz } from './quizzes.js';
+import { createGame, createJohnGame, startGame, step, getNearby, getGoal, finishConversation, setLanguage, setMessage, chooseSong, cancelSong, answerQuiz, actOnGardenPuzzle, cookAtTable } from './game.js';
 import { createWorld } from './world.js';
 import { createUI } from './ui.js';
 import { createAudio } from './audio.js';
@@ -10,8 +20,12 @@ import { createFinale } from './finale.js';
 import { createMoment, advanceMoment } from './moments.js';
 import { HOUSE_ACTIVITIES } from './dialogues.js';
 import { createSaveStore, createSnapshot, decodeRecord, restoreGame } from './save.js';
+import { getDirtbikeView, startDirtbikeLesson, retryDirtbikeLesson, freezeDirtbike } from './dirtbike.js';
 
 let game = createGame();
+let story = createStory();
+let storySuspended = false;
+let graduated = false;
 let overlay = 'intro';
 let returnOverlay = null;
 let adminReturn = null;
@@ -32,6 +46,7 @@ let flowToken = 0;
 let flowBusy = false;
 let confirmState = null;
 let failureState = null;
+let titleReturn = null;
 let hydrated = false;
 let soundError = '';
 let sampleFallback = false;
@@ -43,6 +58,7 @@ const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
 const keys = new Set();
 let touch = { x: 0, y: 0, interact: false };
 let pendingInteraction = false;
+let pendingRideInput = false;
 const audio = createAudio((enabled) => {
   sound = enabled;
   if (enabled) { soundState = 'running'; soundUnavailable = false; clearSoundError(); }
@@ -66,9 +82,15 @@ let world;
 let stopped = false;
 let frame;
 let audioFocused = document.hasFocus();
+let popstarUsed = false;
+let popstarQuiz = null;
+let popstarFromTitle = false;
+const popstar = createPopstar({ focused: () => audioFocused && !document.hidden && document.hasFocus(), onChange: () => { if (!stopped) drawUI(); } });
+const isJohn = () => game.adventure === 'john';
 
+const musicPanels = ['intro', 'dialogue', 'opening', 'kitchen', 'supper', 'songs'];
 function syncAudioPause() {
-  audio.setPaused(stopped || !audioFocused || document.hidden || game.phase === 'won' && game.ending === 'dance' || Boolean(overlay) && !['intro', 'win', 'reveal', 'dialogue'].includes(overlay));
+  audio.setPaused(stopped || !audioFocused || document.hidden || game.phase === 'won' && game.ending === 'dance' || Boolean(overlay) && !musicPanels.includes(overlay) && !['win', 'reveal'].includes(overlay));
   if (overlay !== 'dance' || !audioFocused || document.hidden) finale.pause();
 }
 
@@ -88,16 +110,20 @@ function clearMoment(releaseInstruction = false) {
 }
 
 function clearInput(preserveActivity = false) {
+  stopWalking(game);
   keys.clear();
   touch = { x: 0, y: 0, interact: false };
   pendingInteraction = false;
+  pendingRideInput = false;
   game.player.moving = false;
   game.interactionHeld = false;
   game.houseInteractionHeld = false;
+  if (isJohn()) freezeDirtbike(game);
   if (!preserveActivity) { cancelSong(game); game.actionAnimation = null; }
 }
 
 function showOverlay(next, preserveActivity = false) {
+  if (overlay === 'popstar' && next !== 'popstar') { popstar.close(); popstarFromTitle = false; }
   clearInput(preserveActivity);
   overlay = next;
   syncAudioPause();
@@ -106,7 +132,8 @@ function showOverlay(next, preserveActivity = false) {
 
 function drawUI() {
   ui.update(game, {
-    overlay, moment, sound, soundState, guidance, storage: storageView(), soundError: soundError ? t(game.language, soundError) : soundState === 'waiting' ? t(game.language, 'Sound is waiting to start.') : '', nearby: getNearby(game), goal: getGoal(game), region: t(game.language, game.scene === 'house' ? 'Inside the cottage' : regionAt(game.player)),
+    popstar: overlay === 'popstar' ? { ...popstar.view(), fromTitle: popstarFromTitle } : null, concertAvailable: Boolean(popstarQuiz && game.quizSession === popstarQuiz), reducedMotion: Boolean(reducedMotion?.matches),
+    overlay, story, storyArt: world?.storyArt, graduated, moment, sound, soundState, guidance, storage: storageView(), soundError: soundError ? t(game.language, soundError) : soundState === 'waiting' ? t(game.language, 'Sound is waiting to start.') : '', nearby: getNearby(game), goal: guidedGoal(game), region: t(game.language, game.scene === 'house' ? 'Inside the cottage' : regionAt(game.player)),
     sampleFallback: sampleFallback ? t(game.language, 'The instruments couldn’t load. Music will use synthesized sounds. You can keep exploring.') : '',
     dialogue: { creatureId: game.conversation, index: game.conversationIndex, choice: dialogueChoice, quiz: game.quizSession && { ...game.quizSession } },
   });
@@ -171,7 +198,7 @@ const readPending = () => storageState().read !== 'settled';
 const sorted = (list) => [...list].sort();
 // Completed steps only. Position and pets don't count as progress at risk.
 const progressKey = (source) => JSON.stringify([sorted(source.potatoes), sorted(source.tears), sorted(source.learnedSongs),
-  sorted(source.restoredSites), sorted(source.quizCompleted), source.houseStep, source.phase === 'won' || source.checkpoint === 'supper']);
+  sorted(source.restoredSites), sorted(source.pendingCalls || []), source.singers || [], source.meadowFlowers, source.rainSound, sorted(source.quizCompleted), source.houseStep, source.phase === 'won' || source.checkpoint === 'supper']);
 
 const NO_PROGRESS = progressKey({ potatoes: [], tears: [], learnedSongs: [], restoredSites: [], quizCompleted: [], houseStep: 0, phase: 'playing' });
 function hasUncommittedProgress() {
@@ -233,15 +260,21 @@ function showFailure(back) {
 }
 
 function replaceGame(next) {
+  popstar.close();
+  popstarFromTitle = false;
+  popstarUsed = false;
+  popstarQuiz = null;
   clearInput();
   clearMoment();
   flowToken += 1;
   game = next;
+  story = createStory();
   dialogueChoice = null;
   returnOverlay = null;
   adminReturn = null;
   confirmState = null;
   failureState = null;
+  titleReturn = null;
   endingTime = 0;
   syncLanguage();
 }
@@ -257,8 +290,8 @@ function loadWalk(raw) {
   unsavedCause = null;
   checkpointBase = createSnapshot(game, preferences(), 'pending');
   if (!soundWanted) soundOff();
-  if (game.phase === 'won') showOverlay('endingChoice');
-  else showOverlay(null);
+  if (game.phase === 'won') beginSupper();
+  else showOverlay(game.houseStep >= 2 ? 'kitchen' : null);
   return true;
 }
 
@@ -283,7 +316,7 @@ function beginUnsavedWalk(cause, event) {
   store.setMode('unsaved');
   unsavedCause = cause;
   checkpointBase = null;
-  showOverlay(null);
+  showOverlay('opening');
 }
 
 function lossText(state = storageState()) {
@@ -344,7 +377,7 @@ async function commitNewWalk(approved, back, event) {
     replaceGame(next);
     unsavedCause = null;
     checkpointBase = payload;
-    showOverlay(null);
+    showOverlay('opening');
     return;
   }
   // A refused or failed replacement keeps the prior game beneath the failure panel.
@@ -415,8 +448,106 @@ function offerContinue() {
   return state.read === 'settled' && state.available && !state.conflict && state.slot.status === 'valid' && state.mode === 'unclaimed';
 }
 
+// The title summary and Continue share the same validated record.
+function savedWalkSummary() {
+  if (!offerContinue()) return null;
+  const saved = restoreGame(storageState().slot.payload, createGame);
+  setLanguage(saved, game.language);
+  return {
+    location: t(game.language, saved.scene === 'house' ? 'Inside the cottage' : regionAt(saved.player)),
+    counts: t(game.language, '{potatoes} of 6 potatoes · {tears} of 3 fairy tears', { potatoes: saved.potatoes.length, tears: saved.tears.length }),
+    next: saved.phase === 'won' ? t(game.language, 'Supper is on the table.') : t(game.language, 'Next: {task}', { task: getGoal(saved).label }),
+  };
+}
+
+function titleLossText() {
+  const state = storageState();
+  if (state.mode === 'study') return 'The study scene will close. Its progress isn’t saved. Any saved walk stays unchanged.';
+  if (state.conflict) return 'Another tab saved a different walk. Leaving loses progress from the current walk that wasn’t saved. The other tab’s saved walk stays unchanged.';
+  if (!state.available && state.mode !== 'unsaved') return 'Saving failed. Leaving loses progress that wasn’t saved. Any earlier saved walk stays unchanged.';
+  if (state.mode === 'unsaved' || hasUncommittedProgress()) return 'Leaving loses progress that wasn’t saved. Any earlier saved walk stays unchanged.';
+  return '';
+}
+
+function finishTitleReturn() {
+  // Settlement must precede setMode: changing modes cancels queued checkpoints.
+  store.setMode('unclaimed');
+  replaceGame(createGame(game.language));
+  checkpointBase = null;
+  unsavedCause = null;
+  showOverlay('intro');
+}
+
+async function returnToTitle(token) {
+  if (isJohn() || flowBusy || titleReturn || token !== String(flowToken)
+      || !['pause', 'supper', 'endingChoice', 'win', 'dance'].includes(overlay)) return;
+  const back = captureSurface();
+  const pending = { token: ++flowToken, back, settled: false };
+  titleReturn = pending;
+  flowBusy = true;
+  showOverlay('leaveTitle', true);
+  await store.settle();
+  if (stopped || titleReturn !== pending || pending.token !== flowToken) return;
+  flowBusy = false;
+  pending.settled = true;
+  if (titleLossText()) drawUI();
+  else finishTitleReturn();
+}
+
+function cancelTitleReturn(token) {
+  if (!titleReturn || token !== String(flowToken)) return;
+  const back = titleReturn.back;
+  titleReturn = null;
+  flowToken += 1;
+  flowBusy = false;
+  restoreSurface(back);
+}
+
+function offerTitleStory() {
+  const state = storageState();
+  return game.phase === 'intro' && overlay === 'intro' && state.mode === 'unclaimed'
+    && !readPending() && !flowBusy && !state.busy && !confirmState;
+}
+
+function johnTokenMatches(token) {
+  return isJohn() && token === getDirtbikeView(game).token;
+}
+
+function returnJohnToTitle() {
+  replaceGame(createGame(game.language));
+  checkpointBase = null;
+  unsavedCause = null;
+  showOverlay('intro');
+}
+
+function onJohnAction(action, token, event) {
+  if (action === 'johnStart') {
+    if (!offerTitleStory() || token !== String(flowToken)) return;
+    requestSoundFromGesture(event);
+    replaceGame(createJohnGame(game.language));
+    world?.prepareDirtbike?.().catch(() => graphicsError(true));
+    checkpointBase = null;
+    showOverlay('johnBriefing');
+    return;
+  }
+  if (!johnTokenMatches(token)) return;
+  if (action === 'johnLessonStart' && overlay === 'johnBriefing') {
+    if (startDirtbikeLesson(game, token)) showOverlay(null);
+  } else if (action === 'johnRetry' && overlay === 'pause') {
+    if (retryDirtbikeLesson(game, token)) showOverlay(null);
+  } else if (action === 'johnAgain' && overlay === 'johnGraduation') {
+    replaceGame(createJohnGame(game.language));
+    showOverlay('johnBriefing');
+  } else if (action === 'johnTitle' && ['pause', 'johnBriefing', 'johnGraduation'].includes(overlay)) {
+    if (overlay === 'johnGraduation' || !game.ride.passed && !game.ride.nextGate && !game.ride.elapsed) returnJohnToTitle();
+    else { returnOverlay = overlay; showOverlay('johnLeave'); }
+  } else if (action === 'johnLeaveConfirm' && overlay === 'johnLeave') returnJohnToTitle();
+  else if (action === 'johnLeaveCancel' && overlay === 'johnLeave') closeOverlay();
+}
+
 // Status copy follows the surface first, then the storage cause.
 function saveStatus() {
+  if (isJohn()) return t(game.language, 'John’s lessons aren’t saved.');
   const state = storageState();
   const failed = state.reason === 'failed';
   if (state.mode === 'study') {
@@ -446,6 +577,7 @@ function saveStatus() {
 }
 
 function selectorNote() {
+  if (isJohn()) return 'Choosing another lesson replaces the current ride.';
   const state = storageState();
   if (state.mode === 'study') return 'Choosing another study scene replaces the current scene. Progress here won’t be saved.';
   if (state.mode === 'unclaimed') return 'Progress in scene study won’t be saved.';
@@ -458,10 +590,20 @@ function storageView() {
   const status = saveStatus();
   const title = game.phase === 'intro';
   const finished = game.phase === 'won' && state.mode !== 'study';
-  const saved = state.mode === 'normal' && state.available && !state.conflict && state.saved;
+  const saved = state.mode === 'normal' && state.available && !state.conflict && state.saved && !hasUncommittedProgress();
   return {
     pending: readPending(), busy: flowBusy || state.busy,
+    titleToken: String(flowToken),
+    savedWalk: game.phase === 'intro' ? savedWalkSummary() : null,
+    titleReturn: titleReturn && {
+      waiting: !titleReturn.settled,
+      text: t(game.language, titleReturn.settled ? titleLossText() : 'Finishing the save before leaving.'),
+    },
     offerContinue: title && offerContinue(),
+    offerJohn: offerTitleStory(),
+    offerConcert: offerTitleStory(),
+    concertStartToken: String(flowToken),
+    johnStartToken: String(flowToken),
     offerUnsaved: title && (readPending() || state.conflict) || finished && state.conflict && state.mode === 'normal',
     offerReload: title && !readPending() && (state.conflict || !state.available),
     offerReturn: canReturn(),
@@ -494,6 +636,15 @@ function syncLanguage() {
 }
 
 function closeOverlay() {
+  if (overlay === 'popstar') { showOverlay(popstarFromTitle ? 'intro' : 'dialogue', true); return; }
+  if (['johnBriefing', 'johnGraduation'].includes(overlay)) return;
+  if (overlay === 'johnLeave') {
+    const previous = returnOverlay;
+    returnOverlay = null;
+    showOverlay(previous || 'pause');
+    return;
+  }
+  if (overlay === 'leaveTitle') { cancelTitleReturn(String(flowToken)); return; }
   if (overlay === 'confirmWalk') { cancelConfirm(); return; }
   if (overlay === 'saveFailure') { failureBack(); return; }
   if (overlay === 'admin') {
@@ -513,15 +664,72 @@ function closeOverlay() {
 
 function onAction(action, value, event) {
   if (stopped) return;
+  if (overlay === 'leaveTitle') {
+    if (action === 'titleCancel' || action === 'close') cancelTitleReturn(action === 'close' ? String(flowToken) : value);
+    else if (action === 'titleConfirm' && titleReturn?.settled && value === String(flowToken)) finishTitleReturn();
+    return;
+  }
+  if (action.startsWith('story-')) {
+    if (!['opening', 'kitchen', 'supper'].includes(overlay)) return;
+    const { next, cues } = storyAction(story, game, action, value);
+    if (cues) audio.effect(...cues);
+    if (next === 'walk') showOverlay(null);
+    else if (next === 'ending') beginEnding();
+    else if (next === 'cook') {
+      cookAtTable(game);
+      saveProgress();
+      if (game.phase === 'won') beginSupper();
+      else drawUI();
+    } else drawUI();
+    return;
+  }
+  if (action === 'title') { returnToTitle(value); return; }
+  if (action === 'popstarTitle') {
+    if (!offerTitleStory() || value !== String(flowToken)) return;
+    flowToken += 1;
+    popstarFromTitle = true;
+    popstar.open();
+    popstar.setSound(soundWanted);
+    showOverlay('popstar', true);
+    return;
+  }
+  if (action === 'popstarOpen') {
+    if (overlay === 'dialogue' && popstarQuiz && game.quizSession === popstarQuiz) { popstar.open(); popstar.setSound(soundWanted); showOverlay('popstar', true); }
+    return;
+  }
+  if (action.startsWith('popstar')) {
+    if (overlay !== 'popstar' || value !== popstar.view().token) return;
+    if (action === 'popstarBack') closeOverlay();
+    else if (action === 'popstarJohn' || action === 'popstarHana') popstar.setSinger(action === 'popstarHana' ? 'hana' : 'john');
+    else if (action === 'popstarMic') popstar.start('mic', event);
+    else if (action === 'popstarManual') popstar.start('manual', event);
+    else if (action === 'popstarAgain' && popstar.view().status === 'done') popstar.start(popstar.view().mode, event);
+    else if (action === 'popstarSwitch') popstar.switchSinger();
+    else if (action === 'popstarHold') popstar.hold(`pointer:${event.pointerId}`, event.held);
+    else if (action === 'popstarSound') { toggleVideoSound(); popstar.setSound(soundWanted); savePreferences(); }
+    drawUI();
+    return;
+  }
+  if (overlay === 'popstar' && !['language', 'close'].includes(action)) return;
+  if (action.startsWith('john')) { onJohnAction(action, value, event); return; }
+  if (isJohn() && ['newWalk', 'playUnsaved', 'continue', 'returnSaved', 'confirmWalk', 'cancelConfirm', 'failureBack', 'restart', 'ending', 'quizAnswer', 'dialogueChoice', 'dialogueFinish', 'chooseSong'].includes(action)) return;
   if (action === 'admin') {
     // Confirmation and failure panels hold the only start actions on screen.
-    if (overlay === 'confirmWalk' || overlay === 'saveFailure') return;
+    if (overlay === 'confirmWalk' || overlay === 'saveFailure' || overlay === 'johnLeave') return;
     if (overlay === 'admin') closeOverlay();
     else {
       adminReturn = { overlay, returnOverlay };
       showOverlay('admin', true);
     }
   } else if (action === 'jump' && overlay === 'admin') {
+    if (isJohn() !== String(value).startsWith('john-')) return;
+    if (isJohn()) {
+      const next = createSequenceGame(value, game.language);
+      if (!next) return;
+      replaceGame(next);
+      showOverlay(game.ride.stage === 'graduated' ? 'johnGraduation' : 'johnBriefing');
+      return;
+    }
     if (value === 'start') { newWalk(event); return; }
     if (readPending() || flowBusy) return;
     const next = createSequenceGame(value, game.language);
@@ -539,8 +747,12 @@ function onAction(action, value, event) {
   else if (action === 'confirmWalk' && overlay === 'confirmWalk') confirmWalk(event);
   else if (action === 'cancelConfirm' && overlay === 'confirmWalk') cancelConfirm();
   else if (action === 'failureBack' && overlay === 'saveFailure') failureBack();
-  else if (action === 'supperContinue' && overlay === 'supper') {
-    beginEnding();
+  else if (action === 'landmark' && !isJohn() && (!overlay || overlay === 'map') && selectLandmark(game, value)) {
+    if (overlay === 'map') closeOverlay();
+    else drawUI();
+  } else if (action === 'basket' && !overlay && !isJohn()) {
+    returnOverlay = null;
+    showOverlay('basket');
   } else if (action === 'guidance') {
     guidance = !guidance;
     guidanceChosen = true;
@@ -554,7 +766,7 @@ function onAction(action, value, event) {
   } else if (action === 'pause' && game.phase === 'playing' && !overlay) {
     returnOverlay = null;
     showOverlay('pause');
-  } else if (action === 'resume' && game.phase === 'playing') {
+  } else if (action === 'resume' && game.phase === 'playing' && (!isJohn() || overlay === 'pause')) {
     returnOverlay = null;
     showOverlay(null);
   } else if (action === 'help' && (!overlay || ['intro', 'pause', 'help'].includes(overlay))) {
@@ -565,13 +777,34 @@ function onAction(action, value, event) {
     else { returnOverlay = overlay; showOverlay('map'); }
   } else if (action === 'quizAnswer' && overlay === 'dialogue' && game.scene === 'outdoors') {
     // The event names its quiz, so a stale button can't answer a newer question.
-    if (answerQuiz(game, value?.optionId, value?.quizId)) drawUI();
+    if (answerQuiz(game, value?.optionId, value?.quizId)) {
+      if (!popstarUsed && game.conversation === 'fox' && game.quizSession.answerId === findQuiz(game.quizSession.quizId)?.correctOptionId) {
+        popstarUsed = true;
+        popstarQuiz = game.quizSession;
+      }
+      drawUI();
+    }
   } else if (action === 'dialogueChoice' && overlay === 'dialogue' && game.scene === 'house' && (value === 0 || value === 1)) {
     dialogueChoice = value;
     drawUI();
+  } else if (action === 'gardenPuzzle' && overlay === 'songs' && !isJohn()) {
+    if (actOnGardenPuzzle(game, value)) {
+      if (value.action === 'move') {
+        if (['fox', 'owl', 'deer', 'spout', 'can'].includes(value.value)) audio.effect(value.value);
+        else if (value.siteId === 'cottage') audio.effect('spout');
+        else if (value.siteId === 'meadow' && game.gardenPuzzles.meadow.steps === 3) audio.effect('deer');
+      }
+      if (game.restoredSites.includes(value.siteId)) {
+        clearMoment();
+        moment = createMoment('restoration-finish', value.siteId);
+        saveProgress();
+        showOverlay(null);
+      } else drawUI();
+    }
   } else if (action === 'chooseSong' && overlay === 'songs') {
     if (chooseSong(game, value)) { returnOverlay = null; showOverlay(null, true); }
   } else if (action === 'language') {
+    popstar.releaseHeld();
     setLanguage(game, value === 'cs' || value === 'en' ? value : game.language === 'cs' ? 'en' : 'cs');
     languageChosen = true;
     syncLanguage();
@@ -580,6 +813,7 @@ function onAction(action, value, event) {
   } else if (action === 'dialogueFinish' && overlay === 'dialogue') {
     // An answered quiz always moves the animal's rotation, even when its question was answered before.
     const subject = game.conversation, choice = dialogueChoice, stepBefore = game.houseStep, quizFinalized = Boolean(game.quizSession?.answerId);
+    popstarQuiz = null;
     finishConversation(game);
     if (quizFinalized || game.houseStep > stepBefore) saveProgress();
     dialogueChoice = null;
@@ -592,7 +826,7 @@ function onAction(action, value, event) {
         if (choice === 1) setMessage(game, '', {}, 0);
       }
     }
-    showOverlay(null);
+    showOverlay(subject === 'aldo' && !moment ? 'kitchen' : null);
   } else if (action === 'close') closeOverlay();
   else if (action === 'sound') {
     if (value === 'video') toggleVideoSound();
@@ -601,6 +835,7 @@ function onAction(action, value, event) {
   } else if (action === 'touchMove' && !overlay) {
     touch.x = value.x;
     touch.y = value.y;
+    if (Math.hypot(value.x, value.y) > .01) pendingRideInput = true;
   } else if (action === 'touchInteract' && !overlay) {
     touch.interact = value;
     if (value) pendingInteraction = true;
@@ -611,13 +846,37 @@ const movementKeys = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowL
 // Any eligible click or key retries sound while it's wanted. Sound controls and
 // walk transitions handle their own gesture, and the dance video has its own output.
 function onGestureCapture(event) {
-  if (!event.isTrusted || stopped || overlay === 'dance') return;
+  if (!event.isTrusted || stopped || overlay === 'dance' || overlay === 'popstar') return;
   if (event.target?.closest?.('[data-action="sound"], [data-own-gesture]')) return;
   if (event.type === 'keydown' && (event.repeat || event.ctrlKey || event.metaKey || event.altKey || ['Tab', 'Shift', 'Control', 'Alt', 'Meta', 'Escape'].includes(event.key))) return;
   requestSoundFromGesture(event);
 }
 function onKeyDown(event) {
+  if (popstar.key(event, true, overlay === 'popstar')) return;
   if (event.ctrlKey || event.metaKey || event.altKey) return;
+  if (event.repeat && event.code === 'Enter' && ['opening', 'kitchen', 'supper'].includes(overlay)) {
+    event.preventDefault();
+    return;
+  }
+  if (overlay === 'supper' && story.revealed) {
+    const digit = event.code.startsWith('Numpad') ? event.key : event.code.match(/^Digit([1-4])$/)?.[1];
+    const id = [...story.called, 'percy'][Number(digit) - 1];
+    if (id || event.code.startsWith('Arrow')) {
+      event.preventDefault();
+      if (!event.repeat) onAction(id ? 'story-call' : 'story-step', id);
+      return;
+    }
+  }
+  if (overlay === 'opening' && movementKeys.has(event.code) && event.code !== 'KeyE') {
+    event.preventDefault();
+    if (!event.repeat) { keys.add(event.code); onAction('story-step'); }
+    return;
+  }
+  if (event.code === 'KeyE' && ['opening', 'kitchen'].includes(overlay)) {
+    event.preventDefault();
+    if (!event.repeat) document.querySelector('[data-overlay="' + overlay + '"] .story-play button:enabled')?.click();
+    return;
+  }
   if (event.code === 'F2') {
     event.preventDefault();
     if (!event.repeat) onAction('admin');
@@ -639,11 +898,13 @@ function onKeyDown(event) {
   } else if (movementKeys.has(event.code) && !overlay) {
     event.preventDefault();
     if (event.code !== 'KeyE' || !event.repeat) keys.add(event.code);
+    if (!event.repeat) pendingRideInput = true;
     if (event.code === 'KeyE' && !event.repeat) pendingInteraction = true;
   }
 }
 function onKeyUp(event) {
-  keys.delete(event.code);
+  if (popstar.key(event, false, overlay === 'popstar')) return;
+  if (keys.delete(event.code) && overlay === 'opening' && !keys.size) onAction('story-stop');
   if (event.code === 'KeyE' && !touch.interact) {
     game.interactionHeld = false;
     game.houseInteractionHeld = false;
@@ -652,6 +913,8 @@ function onKeyUp(event) {
 function onBlur() {
   // Focusing the embedded player's frame doesn't mean leaving the game.
   if (document.hasFocus() && finale.containsFocus?.()) return;
+  popstar.blur(document.hidden);
+  storySuspended = true;
   clearInput(overlay === 'admin');
   audioFocused = false;
   audio.setPaused(true);
@@ -673,6 +936,7 @@ document.addEventListener('visibilitychange', onVisibility);
 
 function graphicsError(artwork = false) {
   stopped = true;
+  popstar.dispose();
   store.dispose();
   moment = null;
   clearInput();
@@ -707,6 +971,9 @@ function graphicsError(artwork = false) {
 syncLanguage();
 try {
   world = createWorld(document.querySelector('#world'));
+  world.renderer.domElement.addEventListener('click', event => {
+    if (!overlay && !isJohn()) walkTo(game, world.targetAt?.(game, event.clientX, event.clientY));
+  });
   world.ready?.catch(() => graphicsError(true));
   world.renderer.domElement.addEventListener('webglcontextlost', (event) => {
     event.preventDefault();
@@ -720,11 +987,14 @@ try {
 let previousTime;
 // Real serving shows the settled supper first. Prepared endings skip it.
 function beginSupper() {
+  story.elapsed = 0;
+  story.cues = [];
   clearMoment();
   moment = createMoment('supper', 'serve');
   showOverlay('supper');
 }
 function beginEnding() {
+  if (overlay === 'supper') audio.effect();
   clearMoment();
   endingTime = 0;
   if (!game.ending) {
@@ -746,6 +1016,14 @@ function animate(timestamp) {
   const dt = Math.min(.05, elapsed);
   previousTime = timestamp;
   const visiblePlay = audioFocused && !document.hidden;
+  const reading = ['opening', 'kitchen', 'supper'].includes(overlay);
+  if (visiblePlay && reading) {
+    const heard = overlay === 'supper' && sound && story.cues.length
+      ? audio.supperTime(story.cues, story.elapsed) : null;
+    story.elapsed = heard ?? (story.elapsed + (storySuspended ? 0 : elapsed));
+  }
+  if (visiblePlay) storySuspended = false;
+  if (overlay === 'popstar') popstar.tick(dt);
   const expiredMoment = moment && visiblePlay && (!overlay || overlay === 'dialogue' && moment.kind === 'john-bowls' || overlay === 'supper' && moment.kind === 'supper')
     && advanceMoment(moment, elapsed) ? moment : null;
   if (!overlay && visiblePlay) {
@@ -757,51 +1035,69 @@ function animate(timestamp) {
     const sceneBefore = game.scene;
     const songBefore = game.activeSong;
     const actionBefore = game.actionAnimation;
-    const moveX = Number(keys.has('KeyD') || keys.has('ArrowRight')) - Number(keys.has('KeyA') || keys.has('ArrowLeft')) + touch.x;
-    const moveY = Number(keys.has('KeyS') || keys.has('ArrowDown')) - Number(keys.has('KeyW') || keys.has('ArrowUp')) + touch.y;
+    let moveX = Number(keys.has('KeyD') || keys.has('ArrowRight')) - Number(keys.has('KeyA') || keys.has('ArrowLeft')) + touch.x;
+    let moveY = Number(keys.has('KeyS') || keys.has('ArrowDown')) - Number(keys.has('KeyW') || keys.has('ArrowUp')) + touch.y;
+    ({ x: moveX, y: moveY } = walkingInput(game, moveX, moveY, pendingInteraction || keys.has('KeyE') || touch.interact));
     const quietCot = moment?.kind === 'aldo-lullaby' && getNearby(game)?.id === 'aldo';
     step(game, {
       x: moveX, y: moveY,
       interact: !quietCot && (pendingInteraction || keys.has('KeyE') || touch.interact),
+      fresh: pendingRideInput || pendingInteraction,
     }, elapsed);
-    if (dt > 0) pendingInteraction = false;
-    if (game.scene !== sceneBefore) {
-      clearMoment();
-      clearInput();
-      syncLanguage();
+    if (dt > 0) { pendingInteraction = false; pendingRideInput = false; }
+    if (isJohn()) {
+      audio.tick(game, dt, moment);
+      if (game.ride.stage === 'briefing') showOverlay('johnBriefing');
+      else if (game.ride.stage === 'graduated') {
+        graduated = true;
+        showOverlay('johnGraduation');
+      }
+    } else {
+      if (game.scene !== sceneBefore) {
+        clearMoment();
+        clearInput();
+        syncLanguage();
+      }
+      const newInteraction = game.conversation || game.songSite || game.activeSong && game.activeSong !== songBefore
+        || game.actionAnimation && game.actionAnimation !== actionBefore;
+      if (moment && newInteraction && moment.kind !== 'john-bowls') clearMoment();
+      if (moment && Math.hypot(moveX, moveY) > .01) {
+        if (moment.kind === 'fairy-gift') { moment.focusReleased = true; clearGiftReceipt(); }
+        else if (moment.kind === 'restoration-finish' || moment.kind === 'practice-response') moment.focusReleased = true;
+        else if (moment.kind.startsWith('aldo-')) clearMoment(true);
+      }
+      if (moment && moment === expiredMoment) {
+        clearMoment(true);
+        if (expiredMoment.kind.startsWith('aldo-') && game.houseStep === 2) showOverlay('kitchen');
+      }
+      if (game.scene === 'house' && game.houseStep >= 2 && game.actionAnimation && game.actionAnimation.kind !== 'pet') {
+        showOverlay('kitchen');
+      }
+      if (game.tears.length > tearsBefore && songBefore?.kind === 'learn') moment = createMoment('fairy-gift', songBefore.targetId);
+      // Presentation follows a real reward or a finished phrase. It replaces any older moment.
+      if (game.restoredSites.length > restoredBefore && songBefore?.kind === 'restore') { clearMoment(); moment = createMoment('restoration-finish', songBefore.targetId); }
+      if (songBefore?.kind === 'practice' && game.activeSong !== songBefore && songBefore.progress >= 1) { clearMoment(); moment = createMoment('practice-response', songBefore.targetId); }
+      audio.tick(game, dt, moment);
+      if (songBefore?.phase === 'call' && songBefore.progress >= 1
+        || game.potatoes.length > potatoesBefore || game.tears.length > tearsBefore || game.restoredSites.length > restoredBefore
+        || game.houseStep > houseStepBefore || game.phase === 'won' && phaseBefore !== 'won') saveProgress();
+      if (game.potatoes.length > potatoesBefore) {
+        audio.effect('knock', potatoesBefore === 0 ? 'fox' : null);
+        if (!potatoesBefore) setMessage(game, 'Knock. One potato in the basket. The fox answers up the path.', {}, 5);
+      }
+      if (game.tears.length > tearsBefore) audio.collect('fairy');
+      if (game.songSite) { returnOverlay = null; showOverlay('songs', true); }
+      if (game.conversation) {
+        dialogueChoice = null;
+        returnOverlay = null;
+        showOverlay('dialogue');
+      }
+      if (game.phase === 'won') beginSupper();
     }
-    const newInteraction = game.conversation || game.songSite || game.activeSong && game.activeSong !== songBefore
-      || game.actionAnimation && game.actionAnimation !== actionBefore;
-    if (moment && newInteraction && moment.kind !== 'john-bowls') clearMoment();
-    if (moment && Math.hypot(moveX, moveY) > .01) {
-      if (moment.kind === 'fairy-gift') { moment.focusReleased = true; clearGiftReceipt(); }
-      else if (moment.kind === 'restoration-finish' || moment.kind === 'practice-response') moment.focusReleased = true;
-      else if (moment.kind.startsWith('aldo-')) clearMoment(true);
-    }
-    if (moment && moment === expiredMoment) clearMoment(true);
-    if (game.tears.length > tearsBefore && songBefore?.kind === 'learn') moment = createMoment('fairy-gift', songBefore.targetId);
-    // Presentation follows a real reward or a finished phrase. It replaces any older moment.
-    if (game.restoredSites.length > restoredBefore && songBefore?.kind === 'restore') { clearMoment(); moment = createMoment('restoration-finish', songBefore.targetId); }
-    if (songBefore?.kind === 'practice' && game.activeSong !== songBefore && songBefore.progress >= 1) { clearMoment(); moment = createMoment('practice-response', songBefore.targetId); }
-    audio.tick(game, dt, moment);
-    if (game.potatoes.length > potatoesBefore || game.tears.length > tearsBefore || game.restoredSites.length > restoredBefore
-      || game.houseStep > houseStepBefore || game.phase === 'won' && phaseBefore !== 'won') saveProgress();
-    if (game.potatoes.length > potatoesBefore) audio.collect('potato');
-    if (game.tears.length > tearsBefore) audio.collect('fairy');
-    if (game.songSite) { returnOverlay = null; showOverlay('songs', true); }
-    if (game.conversation) {
-      dialogueChoice = null;
-      returnOverlay = null;
-      showOverlay('dialogue');
-    }
-    if (game.phase === 'won') beginSupper();
-  } else if (overlay === 'supper') {
-    if (moment && moment === expiredMoment) beginEnding();
-  } else if (overlay === 'dialogue' || overlay === 'intro') {
-    if (moment && moment === expiredMoment) clearMoment(true);
-    audio.tick(game, dt, moment);
-  }
-  else if (overlay === 'reveal' && visiblePlay) {
+  } else if (musicPanels.includes(overlay)) {
+    if (moment && moment === expiredMoment) clearMoment(overlay === 'dialogue');
+    if (visiblePlay) audio.tick(game, dt, moment);
+  } else if (overlay === 'reveal' && visiblePlay) {
     endingTime += dt;
     if (reducedMotion?.matches || endingTime >= 3.6) showOverlay('win');
   } else if (overlay === 'dance' && audioFocused && !document.hidden) {
@@ -810,9 +1106,9 @@ function animate(timestamp) {
     if (playbackTime !== null) game.danceTime = playbackTime;
   }
   const frozen = !visiblePlay || Boolean(overlay) && !['intro', 'dialogue', 'win', 'reveal', 'dance', 'endingChoice', 'supper'].includes(overlay);
-  world.update(game, frozen ? 0 : dt, timestamp / 1000, moment, frozen);
+  world.update(game, frozen ? 0 : dt, timestamp / 1000, moment, frozen, reading);
   const storage = storageView();
-  finale.update(game, { overlay, soundWanted, focused: audioFocused && !document.hidden, saveStatus: storage.status, offerUnsaved: storage.offerUnsaved }, world.projectorBounds?.());
+  finale.update(game, { overlay, soundWanted, focused: audioFocused && !document.hidden, saveStatus: storage.status, offerUnsaved: storage.offerUnsaved, titleToken: storage.titleToken, titleBusy: storage.busy }, world.projectorBounds?.());
   drawUI();
   frame = requestAnimationFrame(animate);
 }
@@ -829,6 +1125,7 @@ window.addEventListener('resize', onResize);
 if (import.meta.hot) {
   import.meta.hot.dispose(() => {
     stopped = true;
+    popstar.dispose();
     moment = null;
     cancelAnimationFrame(frame);
     window.removeEventListener('keydown', onKeyDown);

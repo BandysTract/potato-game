@@ -11,7 +11,7 @@ function fixture(t, width = 1280, height = 800) {
   globalThis.document = { createElement: () => ({ getContext: () => context }) };
   const scene = new THREE.Scene();
   const frames = length => Array.from({ length }, () => new THREE.Texture());
-  const painted = { hanaDance: frames(16), johnDance: frames(8), sing: frames(24), singFrameCount: 12, actions: frames(12), cat: frames(6), idle: frames(9) };
+  const painted = { aldo: frames(8), hanaDance: frames(16), johnDance: frames(8), sing: frames(24), singFrameCount: 12, actions: frames(12), cat: frames(6), idle: frames(9) };
   const finale = createFamilyFinale(scene, painted, new THREE.Texture());
   const camera = new THREE.PerspectiveCamera(35, width / height, .1, 180);
   const distance = Math.max(22, 9.8 / (2 * Math.tan(THREE.MathUtils.degToRad(17.5)) * camera.aspect));
@@ -87,7 +87,7 @@ test('paused and ended video leaves exact painted poses instead of a frozen doub
   const { scene, game, update } = fixture(t);
   game.finaleTime = 4; game.dancePlaying = true;
   for (const time of [.25, .27, .29]) { game.danceTime = time; update(); }
-  const people = ['dancing-hana', 'dancing-john', 'dancing-percy'].map(name => scene.getObjectByName(name));
+  const people = ['dancing-hana', 'dancing-john', 'dancing-percy', 'dancing-aldo-in-cot'].map(name => scene.getObjectByName(name));
   const uniforms = people.map(person => {
     const shader = { uniforms: {}, fragmentShader: THREE.ShaderLib.sprite.fragmentShader };
     person.material.onBeforeCompile(shader);
@@ -101,19 +101,25 @@ test('paused and ended video leaves exact painted poses instead of a frozen doub
   }
 });
 
-test('baby dance poses retain character-scale resolution and the original loop duration', t => {
-  const { scene, game, update } = fixture(t);
+test('Aldo uses the shared painted poses and retains the original dance loop duration', t => {
+  const { scene, game, update, painted, finale } = fixture(t);
   const baby = scene.getObjectByName('dancing-aldo-in-cot');
+  // Rejects the old procedural baby even when it has the same pixel dimensions.
+  update(); assert.equal(baby.material.map, painted.aldo[0]);
   game.finaleTime = 4; game.dancePlaying = true;
   const frames = new Set();
-  for (let index = 0; index < 32; index++) {
-    game.danceTime = (index + .25) / 32 * (8 / 7.6); update();
+  for (let index = 0; index < 4; index++) {
+    game.danceTime = (index + .25) / 4 * (8 / 7.6); update();
     frames.add(baby.material.map);
-    assert.ok(baby.material.map.image.width >= 384);
-    assert.ok(baby.material.map.image.height >= 300);
+    assert.equal(baby.material.map, painted.aldo[4 + index]);
   }
-  assert.equal(frames.size, 32);
+  assert.equal(frames.size, 4);
   game.danceTime = 0; update(); const first = baby.material.map;
   game.danceTime = 8 / 7.6; update();
   assert.equal(baby.material.map, first);
+  update(true); assert.equal(baby.material.map, painted.aldo[4]);
+  let disposed = 0;
+  painted.aldo.forEach(texture => texture.addEventListener('dispose', () => disposed++));
+  finale.dispose();
+  assert.equal(disposed, 0, 'The character loader owns shared artwork, not the finale.');
 });

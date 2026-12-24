@@ -9,6 +9,12 @@ import { createSequenceGame } from '../src/sequences.js';
 import { QUIZZES, findQuiz } from '../src/quizzes.js';
 import { entryPoint, trusted, passSupper, plain, quizAnswer, walkAppTo, finishSongForApp, finishActionForApp, jumpTo } from './entry-harness.js';
 
+function startWalk(app, event) {
+  app.action('newWalk', undefined, event);
+  assert.equal(app.view.overlay, 'opening');
+  app.action('story-walk');
+  assert.equal(app.view.overlay, null);
+}
 
 test('a title interaction starts sound without starting gameplay, and help/map preserve the title and mute', () => {
   // Rejects silencing the intro entirely, ticking walking music under its guides,
@@ -43,7 +49,7 @@ test('a title interaction starts sound without starting gameplay, and help/map p
     app.window.fire('click');
     app.window.fire('keydown', { key: 'h', code: 'KeyH' });
     app.action('close');
-    app.action('newWalk');
+    startWalk(app);
     assert.equal(app.game.phase, 'playing');
     assert.equal(app.view.overlay, null);
     assert.equal(app.view.sound, false);
@@ -78,7 +84,7 @@ test('eligible trusted title gestures keep their intended actions and leave the 
     app.action('language', 'en');
     assert.equal(app.game.language, 'en');
     assert.equal(app.view.sound, true);
-    app.action('newWalk', undefined, trusted);
+    startWalk(app, trusted);
     assert.deepEqual(app.audio.enableCalls, [true], 'Start must keep an already enabled context.');
   } finally { app.dispose(); }
 });
@@ -117,7 +123,7 @@ test('delayed sample failure stays truthful after mute or pause, in both languag
   for (const muted of [true, false]) {
     const app = entryPoint();
     try {
-      app.action('newWalk', undefined, trusted);
+      startWalk(app, trusted);
       assert.equal(app.view.sound, true);
       if (muted) app.action('sound');
       else app.action('pause');
@@ -147,7 +153,7 @@ test('a sound initialization error reaches the localized title status and succes
       assert.equal(app.view.soundError, 'Sound is unavailable. You can keep exploring without it.', 'The visible title error must follow the selected language.');
       if (retryDuringPlay) {
         const calls = app.audio.enableCalls.length;
-        app.action('newWalk', undefined, trusted);
+        startWalk(app, trusted);
         assert.equal(app.audio.enableCalls.length, calls, 'No automatic retry after an unavailable result.');
         assert.equal(app.game.phase, 'playing');
         assert.equal(app.view.soundError, 'Sound is unavailable. You can keep exploring without it.', 'The in-play sound status keeps the error.');
@@ -167,7 +173,7 @@ test('a sound initialization error reaches the localized title status and succes
       assert.equal(app.game.message, '', 'Successful retry must also clear an existing or future gameplay error toast.');
       assert.equal(app.game.messageKey, '');
       assert.equal(app.game.messageTime, 0);
-      if (!retryDuringPlay) app.action('newWalk');
+      if (!retryDuringPlay) startWalk(app);
       app.action('language', 'cs');
       app.frame(0);
       assert.equal(app.game.phase, 'playing');
@@ -181,6 +187,18 @@ test('a sound initialization error reaches the localized title status and succes
 // Reach the same household state the player does. Inventory and house progress
 // are produced by the game model, never injected into a ready-made fixture.
 
+function learnAtFairy(app, fairy) {
+  walkAppTo(app, fairy);
+  const song = SONGS.find(item => item.fairyId === fairy.id);
+  for (const phase of ['call', 'answer']) {
+    gameModel.step(app.game, {}, 0.05);
+    gameModel.step(app.game, { interact: true }, 0.05);
+    assert.equal(app.game.activeSong?.phase, phase);
+    finishSongForApp(app);
+    assert.equal(app.game.learnedSongs.includes(song.id), phase === 'answer');
+  }
+}
+
 function gatherForApp(app) {
   for (const [index, potato] of POTATOES.entries()) {
     const site = SONG_SITES.find((item) => item.potatoId === potato.id);
@@ -191,6 +209,7 @@ function gatherForApp(app) {
       assert.equal(app.game.songSite, site.id);
       app.frame(0);
       assert.equal(app.view.overlay, 'songs');
+      app.action('gardenPuzzle', { siteId: site.id, action: 'help' });
       app.action('chooseSong', site.songId);
       finishSongForApp(app);
       assert.ok(app.game.restoredSites.includes(site.id));
@@ -202,19 +221,9 @@ function gatherForApp(app) {
     assert.ok(!app.game.potatoes.includes(potato.id), 'The potato joins the basket after its gathering animation.');
     finishActionForApp(app);
     assert.ok(app.game.potatoes.includes(potato.id));
-    if (index === 2 || index === 3) {
-      const fairy = FAIRIES[index - 2];
-      walkAppTo(app, fairy);
-      gameModel.step(app.game, {}, 0.05);
-      gameModel.step(app.game, { interact: true }, 0.05);
-      finishSongForApp(app);
-      assert.ok(app.game.learnedSongs.includes(SONGS.find((song) => song.fairyId === fairy.id).id));
-    }
+    if (index === 2 || index === 3) learnAtFairy(app, FAIRIES[index - 2]);
   }
-  walkAppTo(app, FAIRIES[2]);
-  gameModel.step(app.game, {}, 0.05);
-  gameModel.step(app.game, { interact: true }, 0.05);
-  finishSongForApp(app);
+  learnAtFairy(app, FAIRIES[2]);
   assert.equal(app.game.learnedSongs.length, SONGS.length);
   walkAppTo(app, { x: 12, z: 7 });
   walkAppTo(app, { x: 0, z: 10 });
@@ -224,13 +233,17 @@ function gatherForApp(app) {
   assert.equal(app.game.songSite, cottage.id);
   app.frame(0);
   assert.equal(app.view.overlay, 'songs');
+  app.action('gardenPuzzle', { siteId: cottage.id, action: 'help' });
   app.action('chooseSong', cottage.songId);
   finishSongForApp(app);
+  app.frame(0);
+  assert.equal(app.view.overlay, 'songs');
+  app.action('gardenPuzzle', { siteId: cottage.id, action: 'move', value: 'spout' });
   assert.equal(app.game.restoredSites.length, SONG_SITES.length);
   walkAppTo(app, HOME);
 }
 
-test('song names, effects, and single-press singing instructions have Czech copy', () => {
+test('song names, effects, and singing controls have Czech copy', () => {
   assert.deepEqual(SONGS.map((song) => t('cs', song.name)), ['Lesní píseň', 'Píseň růstu', 'Píseň deště']);
   assert.deepEqual(SONGS.map((song) => t('cs', song.effect)), ['Rozplést větve', 'Oživit rostliny', 'Přivolat jemný déšť']);
   assert.equal(t('cs', 'Press E to sing'), 'Stiskni E pro zpěv');
@@ -244,13 +257,18 @@ test('the song picker preserves its site across language changes and Escape canc
   const press = () => { app.window.fire('keydown', { key: 'e', code: 'KeyE' }); frame(); };
   const release = () => { app.window.fire('keyup', { key: 'e', code: 'KeyE' }); frame(); };
   try {
-    app.action('newWalk');
+    startWalk(app);
     app.frame(0);
     walkAppTo(app, FAIRIES[0]);
     press();
     assert.equal(app.game.activeSong?.kind, 'learn');
     release();
-    assert.ok(app.game.activeSong, 'Releasing E must let the automatic song continue.');
+    assert.equal(app.game.activeSong.phase, 'call', 'Releasing E lets the fairy finish her call.');
+    finishSongForApp(app);
+    assert.deepEqual(app.game.learnedSongs, []);
+    press();
+    assert.equal(app.game.activeSong?.phase, 'answer');
+    release();
     finishSongForApp(app);
     walkAppTo(app, SONG_SITES[0]);
     press();
@@ -260,6 +278,7 @@ test('the song picker preserves its site across language changes and Escape canc
     app.action('language', 'en');
     assert.equal(app.view.overlay, 'songs');
     assert.equal(app.game.songSite, 'woodland');
+    app.action('gardenPuzzle', { siteId: 'woodland', action: 'help' });
     app.action('chooseSong', 'rain');
     assert.equal(app.game.activeSong, null, 'A locked song must not start.');
     app.action('chooseSong', 'woodland');
@@ -284,7 +303,7 @@ test('house progress survives pause, map, help, language, and a cleared held int
   const press = () => { app.window.fire('keydown', { key: 'e', code: 'KeyE' }); frame(); };
   const release = () => { app.window.fire('keyup', { key: 'e', code: 'KeyE' }); frame(); };
   try {
-    app.action('newWalk');
+    startWalk(app);
     assert.ok(Object.values(app.game.dialogueNext).every(index => index === 0));
     frame();
     gatherForApp(app);
@@ -318,24 +337,23 @@ test('house progress survives pause, map, help, language, and a cleared held int
     }
     app.action('sound');
     assert.equal(app.view.sound, false);
-    for (const [index, target] of HOUSE_TARGETS.entries()) {
-      if (!index) continue;
-      walkAppTo(app, target);
-      press();
-      if (index === 1) {
-        assert.equal(app.view.overlay, 'dialogue');
-        assert.equal(app.view.dialogue.creatureId, 'aldo');
-        app.action('dialogueChoice', 0);
-        app.action('dialogueFinish');
-      }
-      release();
-      if (index >= 2) { finishActionForApp(app); frame(); }
-    }
+    walkAppTo(app, HOUSE_TARGETS[1]);
+    press();
+    assert.equal(app.view.overlay, 'dialogue');
+    assert.equal(app.view.dialogue.creatureId, 'aldo');
+    app.action('dialogueChoice', 0);
+    app.action('dialogueFinish');
+    release();
+    assert.equal(app.view.moment?.kind, 'aldo-finger');
+    app.frame(time += 2500);
+    for (const step of [2, 3, 4]) cook(app, step);
     assert.equal(app.game.phase, 'won');
     assert.equal(app.view.overlay, 'supper', 'Serving shows the settled supper first.');
     for (let count = 0; count < 20; count++) frame();
     assert.equal(app.view.overlay, 'supper', 'The 1.6-second supper must not end early.');
     for (let count = 0; count < 14; count++) frame();
+    assert.equal(app.view.overlay, 'supper', 'The family waits for the player to leave the table.');
+    app.action('story-end');
     assert.equal(app.view.overlay, 'reveal', 'The ending card waits while Hana transforms.');
     app.window.fire('keydown', { key: 'Escape', code: 'Escape' });
     app.action('restart');
@@ -369,7 +387,7 @@ test('the entry point keeps the selected quiz and its answer through language an
   let time = 0;
   const frame = () => app.frame(time += 50);
   try {
-    app.action('newWalk');
+    startWalk(app);
     frame();
     walkAppTo(app, { x: -7, z: 5 });
     walkAppTo(app, CREATURES[0]);
@@ -450,22 +468,41 @@ test('quiz answers ignore stale, forged, and other-panel events at the entry poi
   } finally { app.dispose(); }
 });
 
+function cook(app, step) {
+  assert.equal(app.view.overlay, 'kitchen');
+  assert.equal(app.game.houseStep, step);
+  assert.equal(app.game.actionAnimation, null);
+  app.action('story-cook', String(step));
+  assert.equal(app.view.overlay, step === 4 ? 'supper' : 'kitchen');
+}
+
+function makeDinner(app, beforeServing) {
+  startWalk(app);
+  app.frame(0);
+  gatherForApp(app);
+  let time = 0;
+  const interact = () => {
+    app.window.fire('keydown', { code: 'KeyE' });
+    app.frame(time += 50);
+    app.window.fire('keyup', { code: 'KeyE' });
+  };
+  interact();
+  for (const member of HOUSE_TARGETS.slice(0, 2)) {
+    walkAppTo(app, member);
+    interact();
+    assert.equal(app.view.dialogue.creatureId, member.id);
+    app.action('dialogueFinish');
+  }
+  cook(app, 2);
+  cook(app, 3);
+  beforeServing?.();
+  cook(app, 4);
+}
+
 test('reduced motion shows the final still reward without an animation wait', () => {
   const app = entryPoint({ reducedMotion: true, ending: 'goddess' });
   try {
-    app.action('newWalk');
-    app.frame(0);
-    gatherForApp(app);
-    app.window.fire('keydown', { key: 'e', code: 'KeyE' });
-    app.frame(50);
-    for (const [index, target] of HOUSE_TARGETS.entries()) {
-      walkAppTo(app, target);
-      gameModel.step(app.game, {}, 0.05);
-      gameModel.step(app.game, { interact: true }, 0.05);
-      if (index < 2) gameModel.finishConversation(app.game);
-      else finishActionForApp(app);
-    }
-    app.frame(100);
+    makeDinner(app);
     passSupper(app);
     assert.equal(app.view.overlay, 'win');
   } finally { app.dispose(); }
@@ -475,20 +512,7 @@ test('reduced motion shows the final still reward without an animation wait', ()
 test('reduced motion changed after loading is honored before dinner is served', () => {
   const app = entryPoint({ ending: 'goddess' });
   try {
-    app.action('newWalk');
-    app.frame(0);
-    gatherForApp(app);
-    app.window.fire('keydown', { key: 'e', code: 'KeyE' });
-    app.frame(50);
-    for (const [index, target] of HOUSE_TARGETS.entries()) {
-      walkAppTo(app, target);
-      gameModel.step(app.game, {}, 0.05);
-      if (index === 4) app.setReducedMotion(true);
-      gameModel.step(app.game, { interact: true }, 0.05);
-      if (index < 2) gameModel.finishConversation(app.game);
-      else finishActionForApp(app);
-    }
-    app.frame(100);
+    makeDinner(app, () => app.setReducedMotion(true));
     passSupper(app);
     assert.equal(app.view.overlay, 'win', 'The current motion preference must determine whether the reveal waits.');
   } finally { app.dispose(); }
@@ -497,23 +521,11 @@ test('reduced motion changed after loading is honored before dinner is served', 
 test('enabling reduced motion during the reveal immediately opens the still ending', () => {
   const app = entryPoint({ ending: 'goddess' });
   try {
-    app.action('newWalk');
-    app.frame(0);
-    gatherForApp(app);
-    app.window.fire('keydown', { key: 'e', code: 'KeyE' });
-    app.frame(50);
-    for (const [index, target] of HOUSE_TARGETS.entries()) {
-      walkAppTo(app, target);
-      gameModel.step(app.game, {}, 0.05);
-      gameModel.step(app.game, { interact: true }, 0.05);
-      if (index < 2) gameModel.finishConversation(app.game);
-      else finishActionForApp(app);
-    }
-    app.frame(100);
+    makeDinner(app);
     passSupper(app);
     assert.equal(app.view.overlay, 'reveal');
     app.setReducedMotion(true);
-    app.frame(150);
+    app.frame(200);
     assert.equal(app.view.overlay, 'win', 'Turning on reduced motion must end the animation wait on the next frame.');
   } finally { app.dispose(); }
 });
@@ -521,7 +533,7 @@ test('enabling reduced motion during the reveal immediately opens the still endi
 test('held E cannot reopen a song panel after Escape clears input', () => {
   const app = entryPoint();
   try {
-    app.action('newWalk'); Object.assign(app.game.player, SONG_SITES[0]);
+    jumpTo(app, 'garden-woodland');
     app.frame(0); app.window.fire('keydown', { code: 'KeyE' }); app.frame(16);
     assert.equal(app.view.overlay, 'songs');
     app.window.fire('keydown', { code: 'Escape' });
@@ -536,12 +548,12 @@ test('held E cannot reopen a song panel after Escape clears input', () => {
 test('releasing and pressing E between frames starts the next dinner step', () => {
   const app = entryPoint();
   try {
-    app.action('newWalk'); app.game.scene = 'house'; app.game.houseStep = 3;
-    Object.assign(app.game.player, HOUSE_TARGETS.find(target => target.id === 'cook'));
+    jumpTo(app, 'cook');
     app.frame(0); app.game.interactionHeld = true;
     app.window.fire('keyup', { code: 'KeyE' });
     app.window.fire('keydown', { code: 'KeyE' }); app.frame(16);
-    assert.equal(app.game.actionAnimation?.kind, 'cook');
+    cook(app, 3);
+    assert.equal(app.game.houseStep, 4);
   } finally { app.dispose(); }
 });
 
@@ -625,7 +637,7 @@ test('choosing the dance after supper pauses its reveal clock in scene select', 
     app.frame(0);
     app.window.fire('keydown', { code: 'KeyE' });
     app.frame(50);
-    finishActionForApp(app);
+    cook(app, 4);
     app.frame(100);
     passSupper(app);
     assert.equal(app.view.overlay, 'endingChoice');
@@ -663,6 +675,10 @@ test('F2 and Escape close scene select when an animal menu has focus without cha
   const app = entryPoint();
   try {
     app.action('admin'); app.action('jump', 'fox:2'); const chosen = quizAnswer(app);
+    assert.equal(app.view.overlay, 'dialogue', 'A correct answer offers the concert without leaving the quiz.');
+    app.action('popstarOpen');
+    assert.equal(app.view.overlay, 'popstar');
+    app.action('close');
     for (const code of ['F2', 'Escape']) {
       app.action('admin');
       const before = structuredClone(app.game);
@@ -703,7 +719,7 @@ for (const ending of ['dance', 'goddess']) test(`supper lets the player choose $
     app.action('language', 'en'); app.action('sound', undefined, trusted); app.action('sound', undefined, trusted);
     app.action('admin'); app.action('jump', 'serve'); app.frame(0);
     app.window.fire('keydown', { code: 'KeyE' }); app.frame(50);
-    finishActionForApp(app); app.frame(100);
+    cook(app, 4); app.frame(100);
     passSupper(app);
     assert.equal(app.game.ending, null);
     assert.equal(app.view.overlay, 'endingChoice');
@@ -797,11 +813,29 @@ test('goddess reveal and its completion panel pause together on focus loss', () 
   assert.equal(app.view.overlay,'win');app.dispose();
 });
 
+function receiveGift(app) {
+  jumpTo(app, 'fairy-ridge');
+  let time = 0;
+  app.frame(time);
+  for (const phase of ['call', 'answer']) {
+    app.window.fire('keydown', { code: 'KeyE' });
+    app.frame(time += 20);
+    app.window.fire('keyup', { code: 'KeyE' });
+    assert.equal(app.game.activeSong?.phase, phase);
+    app.frame(time += app.game.activeSong.duration * 1000 + 1);
+    assert.equal(app.game.activeSong, null);
+    if (phase === 'call') {
+      assert.equal(app.view.moment, null, 'The call alone earns no gift.');
+      assert.equal(app.game.tears.length, 0);
+    }
+  }
+  return time;
+}
+
 test('a displayed gift receipt does not reappear after expiry or movement and never clears a newer message', () => {
   for(const end of ['expiry','movement','new-message']) {
-    const app=entryPoint();jumpTo(app,'fairy-ridge');app.frame(0);
-    app.window.fire('keydown',{code:'KeyE'});app.frame(20);app.window.fire('keyup',{code:'KeyE'});
-    let time=20+app.game.activeSong.duration*1000;app.frame(time);
+    const app = entryPoint();
+    let time = receiveGift(app);
     assert.ok(app.game.message);assert.equal(app.view.moment.kind,'fairy-gift');
     if(end==='new-message')gameModel.setMessage(app.game,'A newer message',{},7);
     if(end==='movement'){app.window.fire('keydown',{code:'KeyD'});app.frame(time+=50);assert.equal(app.view.moment.focusReleased,true);}
@@ -821,17 +855,16 @@ test('scene replacement, disposal, and graphics failure retire pending care and 
 });
 
 test('real fairy receipts have one shared gift and prepared scenes do not invent one', () => {
-  const app=entryPoint();jumpTo(app,'fairy-ridge');app.frame(0);app.window.fire('keydown',{code:'KeyE'});app.frame(20);app.window.fire('keyup',{code:'KeyE'});
-  const song=app.game.activeSong;assert.ok(song);app.frame(20+song.duration*1000);
+  const app = entryPoint();
+  const time = receiveGift(app);
   assert.equal(app.view.moment.kind,'fairy-gift');assert.equal(app.view.moment.subjectId,'fairy-ridge');assert.equal(app.game.tears.length,1);
-  const gift=app.view.moment;app.window.fire('keydown',{code:'KeyD'});app.frame(100+song.duration*1000);assert.equal(gift.focusReleased,true);
-  jumpTo(app,'garden-woodland');app.frame(1000+song.duration*1000);assert.equal(app.view.moment,null);app.dispose();
+  const gift=app.view.moment;app.window.fire('keydown',{code:'KeyD'});app.frame(time + 80);assert.equal(gift.focusReleased,true);
+  jumpTo(app,'garden-woodland');app.frame(time + 980);assert.equal(app.view.moment,null);app.dispose();
 });
 
 test('a real walk from Jitřenka to the deer ends the gift before conversation without changing its reward', () => {
-  const app = entryPoint(); jumpTo(app, 'fairy-ridge'); app.frame(0);
-  app.window.fire('keydown', { code: 'KeyE' }); app.frame(20); app.window.fire('keyup', { code: 'KeyE' });
-  let time = 20 + app.game.activeSong.duration * 1000; app.frame(time);
+  const app = entryPoint();
+  let time = receiveGift(app);
   assert.equal(app.view.moment.kind, 'fairy-gift');
   const inventory = JSON.stringify([app.game.tears, app.game.learnedSongs]);
   // The canonical start is south of Jitřenka. Two ordinary screen directions
@@ -860,6 +893,7 @@ test('a garden song through the entry point rewards once and frames its finish w
       const before = JSON.stringify([app.game.potatoes, app.game.tears, app.game.learnedSongs]);
       app.window.fire('keydown', { code: 'KeyE' }); app.frame(20); app.window.fire('keyup', { code: 'KeyE' });
       assert.equal(app.view.overlay, 'songs');
+      app.action('gardenPuzzle', { siteId: site.id, action: 'help' });
       app.action('chooseSong', site.songId);
       const song = app.game.activeSong;
       let time = 20 + song.duration * 500;
@@ -874,6 +908,11 @@ test('a garden song through the entry point rewards once and frames its finish w
         continue;
       }
       app.frame(time += song.duration * 1000); // A stalled frame finishes the song once.
+      if (site.id === 'cottage') {
+        assert.equal(app.view.overlay, 'songs');
+        assert.equal(app.game.gardenWatered, false);
+        app.action('gardenPuzzle', { siteId: site.id, action: 'move', value: 'can' });
+      }
       assert.ok(app.game.restoredSites.includes(site.id));
       assert.equal(app.game.restoredSites.filter((id) => id === site.id).length, 1);
       assert.equal(app.view.moment?.kind, 'restoration-finish');
@@ -903,11 +942,21 @@ test('practice spots sing once, award nothing, and only respond after a finished
   for (const spot of PRACTICE_SPOTS) {
     const app = entryPoint();
     try {
-      app.action('newWalk'); app.frame(0);
+      startWalk(app); app.frame(0);
       Object.assign(app.game.player, { x: spot.x, z: spot.z + 1.3 });
       app.window.fire('keydown', { code: 'KeyE' }); app.frame(50); app.window.fire('keyup', { code: 'KeyE' });
-      assert.equal(app.game.activeSong, null, 'An unlearned song offers guidance, not a performance.');
-      assert.match(app.game.message, /naučí/);
+      if (spot.id === 'practice-woodland') {
+        assert.equal(app.game.activeSong?.kind, 'preview');
+        assert.equal(app.game.activeSong.songId, 'woodland');
+        assert.match(app.game.message, /Běla/);
+        finishSongForApp(app);
+        assert.deepEqual(app.game.pendingCalls, []);
+        assert.deepEqual(app.game.learnedSongs, []);
+        assert.deepEqual(app.game.tears, []);
+      } else {
+        assert.equal(app.game.activeSong, null);
+        assert.match(app.game.message, /naučí/);
+      }
       jumpTo(app, spot.id); app.frame(100);
       const before = JSON.stringify([app.game.potatoes, app.game.tears, app.game.learnedSongs, app.game.restoredSites, app.game.houseStep, app.game.talked]);
       app.window.fire('keydown', { code: 'KeyE' }); app.frame(150); app.window.fire('keyup', { code: 'KeyE' });
@@ -926,13 +975,13 @@ test('practice spots sing once, award nothing, and only respond after a finished
   }
 });
 
-test('the settled supper continues once, by button, Escape, or its own end, and freezes on focus loss', () => {
+test('supper waits for the button or Escape, including after focus loss and the end of the animation', () => {
   for (const exit of ['button', 'escape', 'expire']) {
     const app = entryPoint({ ending: null });
     try {
       jumpTo(app, 'serve'); app.frame(0);
       app.window.fire('keydown', { code: 'KeyE' }); app.frame(50);
-      finishActionForApp(app); app.frame(100);
+      cook(app, 4); app.frame(100);
       assert.equal(app.view.overlay, 'supper');
       assert.equal(app.game.phase, 'won');
       const supper = app.view.moment;
@@ -940,9 +989,16 @@ test('the settled supper continues once, by button, Escape, or its own end, and 
       assert.equal(supper.elapsed, app.view.moment.elapsed);
       assert.ok(supper.elapsed < .2, 'Focus loss freezes the supper presentation.');
       app.window.fire('focus');
-      if (exit === 'button') { app.action('supperContinue'); app.action('supperContinue'); }
+      if (exit === 'button') { app.action('story-end'); app.action('story-end'); }
       if (exit === 'escape') app.window.fire('keydown', { code: 'Escape' });
-      if (exit === 'expire') { app.frame(2100); app.frame(2200); app.frame(4000); }
+      if (exit === 'expire') {
+        app.frame(2100); app.frame(2200); app.frame(4000);
+        assert.equal(app.view.moment, null);
+        assert.equal(app.view.overlay, 'supper', 'Only the arrival animation expires.');
+        app.action('story-call', 'owl');
+        assert.deepEqual(plain(app.view.story.called), ['owl']);
+        app.action('story-end');
+      }
       assert.equal(app.view.overlay, 'endingChoice', exit);
       assert.equal(app.game.phase, 'won');
       assert.equal(app.game.ending, null);
@@ -958,7 +1014,7 @@ test('the settled supper continues once, by button, Escape, or its own end, and 
 test('the guidance preference collapses optional detail and keeps essentials', () => {
   const app = entryPoint();
   try {
-    app.action('newWalk'); app.frame(0);
+    startWalk(app); app.frame(0);
     assert.equal(app.view.guidance, true);
     app.action('pause'); app.action('guidance');
     assert.equal(app.view.guidance, false);

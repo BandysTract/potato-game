@@ -3,6 +3,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
+import * as navigation from '../src/navigation.js';
+import * as storybook from '../src/storybook.js';
 import * as gameModel from '../src/game.js';
 import { createMoment, advanceMoment } from '../src/moments.js';
 import { HOUSE_ACTIVITIES } from '../src/dialogues.js';
@@ -11,6 +13,8 @@ import { t } from '../src/i18n.js';
 import { createSequenceGame } from '../src/sequences.js';
 import * as saveModule from '../src/save.js';
 import { findQuiz } from '../src/quizzes.js';
+import * as dirtbike from '../src/dirtbike.js';
+import { createPopstar } from '../src/popstar.js';
 
 
 // UI controls forward the native event. Only a trusted one may start audio.
@@ -20,7 +24,7 @@ export function passSupper(app) {
   assert.equal(app.game.phase, 'won');
   assert.equal(app.view.overlay, 'supper');
   assert.equal(app.view.moment?.kind, 'supper');
-  app.action('supperContinue');
+  app.action('story-end');
   assert.equal(app.view.moment, null);
 }
 export const plain = (value) => JSON.parse(JSON.stringify(value));
@@ -55,7 +59,7 @@ class Target {
 }
 
 // gestureAudio models a browser that resumes audio only inside a trusted gesture.
-export function entryPoint({ soundInitThrows = false, reducedMotion = false, random = Math.random, ending = null, idb = null, gestureAudio = false } = {}) {
+export function entryPoint({ soundInitThrows = false, reducedMotion = false, random = Math.random, ending = null, idb = null, gestureAudio = false, concertOptions = {} } = {}) {
   const window = new Target();
   const document = new Target();
   const frames = new Map();
@@ -64,6 +68,7 @@ export function entryPoint({ soundInitThrows = false, reducedMotion = false, ran
   let view;
   let game;
   let dispose;
+  let concert;
   let frameId = 0;
   let changes;
   let sampleStatus;
@@ -104,12 +109,14 @@ export function entryPoint({ soundInitThrows = false, reducedMotion = false, ran
     failPendingSamples() { sampleStatus('fallback'); },
     setPaused(next) { this.paused = next; },
     tick(current) { this.ticks.push({ phase: current.phase, paused: this.paused }); },
+    effects: [], effect(...ids) { this.effects.push(ids); }, supperTime() { return null; },
     collect() {}, finish() {}, dispose() { this.disposed = true; },
   };
   const finale = { playbackTime: null, view: null, getPlaybackTime() { return this.playbackTime; }, update(_game, view) { this.view = view; }, pause() {}, dispose() {} };
   const worldTimes = [];
   runInNewContext(source, {
-    ...gameModel, createMoment, advanceMoment, HOUSE_ACTIVITIES, createGame(language) { return { ...gameModel.createGame(language, random), ending }; }, createSequenceGame, t, regionAt, SONGS, SONG_SITES, window, document,
+    ...gameModel, ...navigation, ...storybook, ...dirtbike, findQuiz,
+    createPopstar(options) { concert = createPopstar({ ...options, ...concertOptions }); return concert; }, createMoment, advanceMoment, HOUSE_ACTIVITIES, createGame(language) { return { ...gameModel.createGame(language, random), ending }; }, createSequenceGame, t, regionAt, SONGS, SONG_SITES, window, document,
     // Without a fake database the store sees no IndexedDB, as in an unsupported browser.
     createSaveStore(options) { return saveModule.createSaveStore({ ...options, indexedDB: idb ? idb.indexedDB : null }); },
     createSnapshot: saveModule.createSnapshot, decodeRecord: saveModule.decodeRecord, restoreGame: saveModule.restoreGame,
@@ -123,7 +130,7 @@ export function entryPoint({ soundInitThrows = false, reducedMotion = false, ran
     console,
   });
   return {
-    window, document, audio, renderer, action, finale, worldTimes,
+    window, document, audio, renderer, action, finale, worldTimes, get concert() { return concert; },
     setReducedMotion(next) { motionPreference.matches = next; },
     get view() { return view; }, get game() { return game; },
     // Dispatch inside a trusted gesture, as a browser would for a click or key.

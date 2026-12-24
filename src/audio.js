@@ -1,3 +1,4 @@
+import { CALL_GAP } from './family-poses.js';
 import { scoreFor, SCORES } from './music.js';
 import { songPhrase } from './songs.js';
 import { PRACTICE_SPOTS } from './data.js';
@@ -58,6 +59,8 @@ export function createAudio(onEnabledChange = () => {}, onSampleStatus = () => {
   let ducked = false;
   let lastCue = null;
   const voices = new Set();
+  const storyBuffers = new Map();
+  let currentEffect = null;
   const canPlay = () => context?.state === 'running' && enabled && !paused && !disposed;
 
   function resetRoom() {
@@ -103,6 +106,7 @@ export function createAudio(onEnabledChange = () => {}, onSampleStatus = () => {
   }
 
   function silence(immediate = false) {
+    currentEffect = null;
     voices.forEach((voice) => retire(voice, immediate));
     resetRoom();
     singer = null;
@@ -290,12 +294,10 @@ export function createAudio(onEnabledChange = () => {}, onSampleStatus = () => {
     singer = null;
     lastPerformance = performance;
     if (!performance) return;
-    const phrase = songPhrase(performance.songId);
+    const phrase = songPhrase(performance.songId, performance.kind);
     const now = context.currentTime + .025;
     const elapsed = performance.elapsed;
-    const responseAt = performance.kind === 'learn' ? phrase.duration : 0;
-    if (responseAt) scheduleVocalPhrase(phrase, 0, elapsed, now, true);
-    scheduleVocalPhrase(phrase, responseAt, elapsed, now, false);
+    scheduleVocalPhrase(phrase, 0, elapsed, now, performance.phase === 'call' || performance.kind === 'preview');
   }
 
   function scheduleVocalPhrase(phrase, offset, elapsed, now, fairy) {
@@ -395,6 +397,52 @@ export function createAudio(onEnabledChange = () => {}, onSampleStatus = () => {
     }
   }
 
+  async function storyBuffer(id) {
+    if (!id) return null;
+    if (!storyBuffers.has(id)) {
+      storyBuffers.set(id, fetch('/assets/story/' + id + '.wav', { signal: sampleAbort.signal })
+        .then(response => response.arrayBuffer()).then(bytes => context.decodeAudioData(bytes)));
+    }
+    const pending = storyBuffers.get(id);
+    let timer;
+    try {
+      // A missing guest stays silent for its slot. Don't hold up the whole table.
+      const timeout = new Promise(resolve => { timer = setTimeout(resolve, 1250); });
+      const buffer = await Promise.race([pending, timeout]);
+      if (buffer) return buffer;
+    } catch { /* The painted cue and caption still work without its sound. */ }
+    finally { clearTimeout(timer); }
+    if (storyBuffers.get(id) === pending) storyBuffers.delete(id);
+    return null;
+  }
+
+  async function playEffects(names, elapsed = 0) {
+    if (!canPlay() || !context.decodeAudioData) return;
+    voices.forEach(voice => { if (voice.group === 'story') retire(voice); });
+    const effect = { elapsed, start: null, end: names.length * CALL_GAP };
+    currentEffect = names.length ? effect : null;
+    if (!names.length) return;
+    const buffers = await Promise.all(names.map(storyBuffer));
+    if (!canPlay() || currentEffect !== effect) return;
+    const now = context.currentTime;
+    effect.start = now - elapsed;
+    buffers.forEach((buffer, i) => {
+      const delay = i * CALL_GAP - elapsed;
+      if (!buffer) return;
+      // Calls can overlap. A new guest's entrance doesn't end the previous clip.
+      effect.end = Math.max(effect.end, i * CALL_GAP + buffer.duration);
+      if (-delay >= buffer.duration) return;
+      const source = context.createBufferSource();
+      source.buffer = buffer;
+      const gain = context.createGain();
+      gain.gain.value = i ? .5 : .85;
+      source.connect(gain);
+      gain.connect(master);
+      track([source], [source, gain], gain, 'story');
+      source.start(now + Math.max(0, delay), Math.max(0, -delay));
+    });
+  }
+
   return {
     setEnabled(next) {
       const request = ++enableRequest;
@@ -469,7 +517,15 @@ export function createAudio(onEnabledChange = () => {}, onSampleStatus = () => {
     setPaused(next) {
       if (paused === next) return;
       paused = next;
-      if (paused) silence();
+      if (paused) {
+        // A clip may already have started since the last painted frame.
+        const playing = currentEffect;
+        silence();
+        if (playing) {
+          const elapsed = playing.start === null ? playing.elapsed : context.currentTime - playing.start;
+          currentEffect = { elapsed, start: null, end: playing.end, interrupted: true };
+        }
+      }
       volume();
     },
     tick(game, _dt, moment = null) {
@@ -499,6 +555,24 @@ export function createAudio(onEnabledChange = () => {}, onSampleStatus = () => {
         music.gain.setTargetAtTime(singing ? .05 : 1, context.currentTime, .08);
       }
     },
+    effect(...names) { return playEffects(names); },
+    // The paint follows the audio clock until the last guest has had a turn.
+    // After a pause, start only the unheard part of the current line.
+    supperTime(names, elapsed) {
+      if (!canPlay() || !context.decodeAudioData) return null;
+      if (currentEffect?.interrupted) {
+        elapsed = currentEffect.elapsed;
+        if (elapsed >= currentEffect.end) {
+          currentEffect = null;
+          return elapsed;
+        }
+        playEffects(names, elapsed);
+      } else if (!currentEffect) {
+        if (elapsed >= names.length * CALL_GAP) return null;
+        playEffects(names, elapsed);
+      }
+      return currentEffect.start === null ? currentEffect.elapsed : context.currentTime - currentEffect.start;
+    },
     collect(kind) {
       const notes = kind === 'potato' ? [74, 79] : [79, 83, 86];
       notes.forEach((midi, index) => note(midi, 0.5, 0.085, context?.currentTime + index * 0.12));
@@ -518,6 +592,7 @@ export function createAudio(onEnabledChange = () => {}, onSampleStatus = () => {
       enabled = false;
       ++enableRequest;
       sampleAbort.abort();
+      storyBuffers.clear();
       sampleBank = [];
       silence(true);
       themeGain?.disconnect();

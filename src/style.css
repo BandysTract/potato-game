@@ -611,3 +611,159 @@ h1 { position: relative; margin: 0; font-family: var(--serif); font-size: clamp(
 @media (max-height: 500px) {
   .animal-conversation .dialogue-dialog { width: min(760px, 100%); max-height: 50vh; }
 }
+
+/* John’s short, unsaved adventure uses the same parchment and control patterns. */
+.john-title-option { display: grid; grid-template-columns: 48px minmax(0, 1fr); gap: 7px 12px; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
+.john-title-portrait { grid-row: 1 / 3; width: 48px; height: 48px; margin: 0; float: none; border-radius: 7px; }
+.john-title-option .button { min-height: 46px; padding: 10px 12px; gap: 8px; justify-content: space-between; text-align: left; font-size: 13px; }
+.john-title-option [data-action="popstarTitle"] { grid-column: 2; }
+.john-title-option p { grid-column: 2; font-size: 11px; line-height: 1.5; color: var(--muted); }
+.john-title-option .button:disabled { opacity: .55; }
+.john-progress-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.john-progress-heading > strong { font-size: 13px; line-height: 1.4; }
+.john-marks { display: flex; gap: 5px; margin: 0; padding: 0; list-style: none; }
+.john-marks li { display: grid; place-items: center; width: 22px; height: 22px; border: 1px solid #8c9a7b; border-radius: 50%; color: #53634d; background: #f8f3e6; font-size: 11px; }
+.john-marks .is-current { border: 2px solid #945032; font-weight: 700; }
+.john-marks .is-completed { border-color: #42664c; background: #42664c; color: #fffaf0; }
+.john-task { margin-top: 8px; font-size: 12px; line-height: 1.5; }
+.john-hint { margin-top: 7px; padding-top: 7px; border-top: 1px solid var(--line); font-size: 12px; line-height: 1.5; font-weight: 600; color: #68452d; }
+.john-hint:empty { display: none; }
+.john-dwell { height: 6px; margin-top: 8px; overflow: hidden; border-radius: 3px; background: #d8dfcb; }
+.john-dwell > span { display: block; width: 100%; height: 100%; transform: scaleX(0); transform-origin: left; background: #446b4c; }
+#ui[data-adventure='john'] .basket-panel { width: 290px; }
+#ui[data-adventure='john'] .region-label { display: none; }
+#ui[data-adventure='john'] .interaction { min-width: 200px; }
+#ui[data-adventure='john'] .interaction-copy > span { display: block; }
+#ui[data-adventure='john'] .pause-dialog > .botanical { display: none; }
+#ui[data-adventure='john'] .pause-dialog { padding-top: 25px; }
+#ui[data-adventure='john'] .pause-dialog .button { margin-top: 10px; }
+#ui[data-adventure='john'] .pause-dialog .sound-button { display: flex; }
+.map-course { fill: #a24e39; stroke: #75412d; stroke-width: .35; stroke-linecap: round; stroke-linejoin: round; }
+.map-legend .legend-course { font-size: 17px; line-height: 10px; color: #a24e39; border-radius: 0; }
+.help-dialog [data-hana-only] > p, .john-help > p { font-size: 12px; line-height: 1.7; color: var(--muted); }
+.john-dialog { width: 490px; }
+.john-coach { display: flex; align-items: center; gap: 14px; margin-bottom: 18px; }
+.john-coach-portrait { flex: 0 0 auto; float: none; width: 80px; height: 80px; margin: 0; border-radius: 50%; }
+.character-portrait[data-character='tommy'] { background-image: url('/assets/characters/tommy-coach-storybook.png'); background-size: 300% 258%; background-position: 0 100%; }
+.john-coach p { margin-top: 5px; font-size: 11px; line-height: 1.5; color: var(--muted); }
+.john-dialog .john-coach-line, .john-dialog .john-opening-reply { font-family: var(--serif); font-size: 19px; line-height: 1.45; color: #334d39; }
+.john-dialog .john-opening-reply { margin-top: 9px; margin-bottom: 22px; color: #636b52; font-size: 17px; }
+.john-briefing .john-overview { margin-bottom: 22px; }
+.john-briefing .john-opening-reply { margin-bottom: 0; }
+.john-dialog h2 { margin-top: 7px; font-size: 32px; }
+.john-dialog .john-instruction { font-size: 15px; line-height: 1.5; color: var(--ink); }
+.john-dialog .john-controls-note { margin-top: 12px; font-size: 11px; line-height: 1.5; }
+.john-dialog-actions .button { width: 100%; }
+.john-briefing .john-dialog-actions { margin-top: 18px; }
+.john-graduation { text-align: center; }
+.john-graduation .john-coach-portrait { margin: 0 auto 14px; }
+.john-certificate { margin-top: 20px; padding: 20px 16px; border: 1px solid #a6956b; border-radius: 6px; box-shadow: inset 0 0 0 4px #eee7d0; }
+.john-certificate h2 { margin: 12px 0; font-size: 32px; }
+.john-certificate p { font-size: 12px; line-height: 1.6; color: var(--muted); }
+.john-dialog .john-graduation-reply { margin-top: 20px; font-family: var(--serif); font-size: 18px; line-height: 1.5; color: #495e42; }
+.john-dialog-actions { display: grid; gap: 9px; margin-top: 22px; }
+[data-overlay='johnLeave'] .confirm-actions { margin-top: 20px; }
+@media (max-width: 700px) {
+  .intro-title-wrap { margin-top: 16px; }
+  .intro-title-wrap h1 { font-size: 42px; }
+  .intro-story { margin-top: 13px; }
+  .intro-mission { margin-top: 12px; padding: 11px 0; }
+  .intro-return { margin: 11px 0 13px; }
+  .john-title-option { margin-top: 11px; padding-top: 11px; }
+  .john-dialog { padding: 22px; }
+  .john-coach { margin-bottom: 14px; gap: 11px; }
+  .john-coach-portrait { width: 64px; height: 64px; }
+  .john-dialog .john-coach-line { font-size: 18px; }
+  .john-dialog .john-opening-reply { margin-bottom: 18px; font-size: 16px; }
+  .john-dialog h2, .john-certificate h2 { font-size: 28px; }
+  .john-dialog .john-instruction { font-size: 14px; }
+  #ui[data-adventure='john'] .basket-panel { width: auto; }
+  #ui[data-adventure='john'] .interaction-wrap { bottom: 184px; }
+  #ui[data-adventure='john'] .interaction { min-width: 190px; text-align: center; }
+}
+@media (max-height: 500px) and (min-width: 701px) {
+  .intro-screen { padding: 12px; align-items: center; }
+  .intro-panel { width: min(820px, 100%); max-height: calc(100dvh - 24px); padding: 18px 24px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 24px; align-items: start; }
+  .intro-panel > * { grid-column: 1; }
+  .intro-panel .intro-topline { grid-column: 1 / -1; }
+  .intro-panel .intro-actions { grid-column: 2; grid-row: 2; }
+  .intro-panel .john-title-option { grid-column: 2; grid-row: 3 / span 4; }
+  .intro-title-wrap { margin-top: 13px; }
+  .intro-title-wrap h1 { font-size: 34px; line-height: 1.1; padding-right: 92px; }
+  .intro-title-wrap h1 br { display: none; }
+  .intro-portrait { width: 70px; height: 70px; }
+  .intro-story { margin-top: 8px; }
+  .intro-body { max-width: none; }
+  .intro-mission { margin-top: 10px; padding: 10px 0; }
+  .intro-return { margin: 10px 0; }
+  .intro-controls { margin-top: 12px; padding-top: 10px; }
+  .scene-caption { display: none; }
+  #ui[data-adventure='john'] .basket-panel { top: 86px; left: 14px; width: 250px; padding: 9px 11px; }
+  #ui[data-adventure='john'] .john-task { font-size: 11px; }
+  #ui[data-adventure='john'] .john-hint { margin-top: 5px; padding-top: 5px; font-size: 11px; }
+  #ui[data-adventure='john'] .interaction-wrap { left: auto; right: 18px; bottom: 126px; padding: 0; max-width: 230px; }
+  #ui[data-adventure='john'] .interaction { min-width: 170px; }
+  #ui[data-adventure='john'] .interaction-copy strong { font-size: 14px; }
+  #ui[data-adventure='john'] .save-banner { max-width: 220px; font-size: 10px; }
+  .john-dialog { width: min(570px, 100%); padding: 20px 26px; }
+  .john-dialog h2 { font-size: 27px; }
+  .john-graduation .john-coach-portrait { width: 54px; height: 54px; }
+}
+.john-return { display: flex; align-items: center; gap: .55rem; margin: .55rem 0 0; font-weight: 600; }
+.john-return [data-john-return-arrow] { display: inline-flex; flex: 0 0 1.3rem; width: 1.3rem; height: 1.3rem; }
+.john-return svg { width: 100%; height: 100%; }
+
+/* Short landscape panels keep the lesson decision in view while the story can scroll. */
+@media (max-height: 500px) and (min-width: 701px) {
+  .john-dialog { height: calc(100dvh - 48px); max-height: calc(100dvh - 48px); overflow: hidden; }
+  .john-overview { min-height: 0; overflow-y: auto; scrollbar-width: thin; }
+  .john-briefing { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 22px; width: min(760px, 100%); padding: 20px 24px; }
+  .john-briefing .john-overview { margin-bottom: 0; padding-right: 5px; }
+  .john-briefing .john-decision { min-width: 0; }
+  .john-briefing .john-coach { gap: 10px; }
+  .john-briefing .john-coach-portrait { width: 60px; height: 60px; }
+  .john-briefing h2 { margin-bottom: 12px; }
+  .john-briefing .john-controls-note { margin-top: 10px; }
+  .john-dialog-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+  .john-dialog-actions .button { gap: 7px; padding: 10px; }
+  .john-graduation { display: flex; flex-direction: column; }
+  .john-graduation .john-overview { flex: 1; }
+  .john-graduation .john-decision { flex: 0 0 auto; margin-top: 14px; }
+  .john-graduation .john-dialog-actions { margin-top: 0; }
+  .john-graduation .small-note { margin-top: 8px; }
+}
+
+/* A compact title keeps every activity together before the optional guides. */
+.intro-panel { width: 510px; padding: 24px 26px 20px; }
+.intro-title-wrap { min-height: 76px; margin-top: 14px; display: flex; align-items: center; }
+.intro-title-wrap h1 { font-size: 38px; line-height: 1.08; padding-right: 92px; }
+.intro-portrait { width: 76px; height: 76px; right: 0; }
+.intro-body { max-width: none; margin-top: 8px; font-size: 13px; line-height: 1.5; }
+.intro-activities { margin-top: 18px; }
+.hana-title-option h2 { font-family: var(--serif); font-size: 22px; font-weight: 400; margin: 0 0 9px; }
+.saved-walk-summary { display: grid; gap: 4px; margin-bottom: 12px; color: var(--muted); font-size: 12px; line-height: 1.45; }
+.saved-walk-summary strong { color: var(--ink); }
+.intro-actions { gap: 7px; }
+.intro-actions .button { min-height: 44px; padding: 10px 14px; }
+.intro-links { flex-wrap: wrap; gap: 8px 13px; margin-top: 12px; }
+.intro-sound { margin-top: 10px; }
+.intro-save-status:empty { display: none; }
+[data-overlay='leaveTitle'] [data-title-return-text] { margin-top: 16px; }
+[data-overlay='leaveTitle'] .confirm-actions { margin-top: 20px; }
+@media (max-width: 700px) {
+  .intro-panel { width: 390px; padding: 20px; }
+  .intro-title-wrap h1 { font-size: 33px; padding-right: 80px; }
+  .intro-portrait { width: 66px; height: 66px; }
+  .intro-activities { margin-top: 14px; }
+}
+@media (max-height: 500px) and (min-width: 701px) {
+  .intro-panel { display: block; width: min(820px, 100%); padding: 14px 20px; }
+  .intro-title-wrap { min-height: 0; margin-top: 8px; }
+  .intro-title-wrap h1 { font-size: 28px; padding-right: 0; }
+  .intro-portrait { display: none; }
+  .intro-body { margin-top: 6px; }
+  .intro-activities { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 22px; margin-top: 12px; }
+  .intro-panel .john-title-option { grid-column: auto; grid-row: auto; margin-top: 0; padding-top: 0; border-top: 0; }
+  .intro-links { justify-content: flex-start; }
+  .intro-sound { justify-content: flex-start; }
+}

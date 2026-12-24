@@ -1,6 +1,8 @@
 import test from 'node:test';
 import { readFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
+import { entryPoint, jumpTo } from './entry-harness.js';
+import { performance } from '../src/family-poses.js';
 import { createAudio } from '../src/audio.js';
 import { createGame, startGame, finishConversation, setLanguage, step, cancelSong } from '../src/game.js';
 import { arrange, SCORES, ANIMAL_SCORES, scoreFor } from '../src/music.js';
@@ -167,13 +169,17 @@ for (const fairy of FAIRIES) {
       const game = gameState(); Object.assign(game.player, fairy);
       step(game, { interact: true }, .01); audio.tick(game);
       const performance = game.activeSong;
-      const phrase = songPhrase(performance.songId);
+      const phrase = songPhrase(performance.songId, 'learn');
+      assert.equal(context.sources().filter(source => source.wave?.imaginary.length === 33).length, 1);
+      step(game, {}, performance.duration); audio.tick(game);
+      assert.equal(game.activeSong, null);
+      step(game, { interact: true }, .01); audio.tick(game);
       const folds = context.sources().filter(source => source.wave?.imaginary.length === 33);
       assert.equal(folds.length, 2, 'Both the fairy call and Hana response use vocal synthesis.');
       const [fairyVoice, voice] = folds;
       assert.ok(Math.abs(fairyVoice.startTime - .025) < .001);
       assert.deepEqual(fairyVoice.frequency.events.filter(([kind]) => kind === 'target').map(([, value]) => Math.round(69 + 12 * Math.log2(value / 440))), phrase.notes.filter(n => n.note !== null).map(n => n.note));
-      assert.ok(Math.abs(voice.startTime - phrase.duration - .025) < .001, 'The fairy calls before Hana answers.');
+      assert.ok(Math.abs(voice.startTime - .025) < .001, 'Hana starts at the player’s second press.');
       const pitches = voice.frequency.events.filter(([kind]) => kind === 'target').map(([, value]) => Math.round(69 + 12 * Math.log2(value / 440)));
       assert.deepEqual(pitches, phrase.notes.filter(n => n.note !== null).map(n => n.note));
       const breath = context.sources().find(source => source instanceof BufferSource);
@@ -209,7 +215,7 @@ for (const interrupt of ['movement', 'cancel', 'pause', 'mute', 'restart']) {
       let game = gameState(); Object.assign(game.player, FAIRIES[0]);
       step(game, { interact: true }, .01); audio.tick(game); audio.collect('fairy');
       const old = context.active();
-      assert.ok(old.some(source => source.startTime > 5), 'A future response must be present.');
+      assert.equal(old.filter(source => source.wave?.imaginary.length === 33).length, 1, 'Only the fairy starts before the second press.');
       context.advance(.2);
       if (interrupt === 'movement') step(game, { x: 1 }, .02);
       if (interrupt === 'cancel') cancelSong(game);
@@ -217,7 +223,7 @@ for (const interrupt of ['movement', 'cancel', 'pause', 'mute', 'restart']) {
       if (interrupt === 'mute') audio.setEnabled(false);
       if (interrupt === 'restart') game = gameState();
       audio.tick(game);
-      const singing = old.filter(source => source.wave?.imaginary.length === 33 || source instanceof BufferSource || source.startTime > 5);
+      const singing = old.filter(source => source.wave?.imaginary.length === 33 || source instanceof BufferSource);
       singing.forEach(source => assert.ok(source.stopTime <= .241));
       context.advance(.25);
       singing.forEach(source => assert.equal(source.disconnected, true));
@@ -410,7 +416,7 @@ for (const fairy of FAIRIES) {
     await withRecordedVoice(async (audio, context) => {
       const game = gameState(); Object.assign(game.player, fairy);
       step(game, { interact: true }, .01); audio.tick(game);
-      const phrase = songPhrase(game.activeSong.songId), notes = phrase.notes.filter(n => n.note !== null);
+      const phrase = songPhrase(game.activeSong.songId, 'learn'), notes = phrase.notes.filter(n => n.note !== null);
       const recorded = context.sources().filter(source => source.buffer?.recorded);
       assert.equal(recorded.length, notes.length);
       recorded.forEach((source, i) => {
@@ -422,9 +428,12 @@ for (const fairy of FAIRIES) {
         assert.equal(source.loopStart, sample.loopStart);
         assert.equal(source.loopEnd, sample.loopEnd);
       });
+      step(game, {}, phrase.duration); audio.tick(game);
+      assert.equal(context.sources().filter(source => source.wave?.imaginary.length === 33).length, 0);
+      step(game, { interact: true }, .01); audio.tick(game);
       const hana = context.sources().filter(source => source.wave?.imaginary.length === 33);
       assert.equal(hana.length, 1, 'Only Hana uses synthesized humming when recordings loaded.');
-      assert.ok(Math.abs(hana[0].startTime - phrase.duration - .025) < 1e-9);
+      assert.ok(Math.abs(hana[0].startTime - .025) < 1e-9);
       context.advance(20);
       assert.ok(recorded.every(source => source.disconnected));
     });
@@ -574,5 +583,142 @@ test('household cues follow the real action and stop when it is cancelled', asyn
     game.actionAnimation = null; audio.tick(game, 0);
     assert.ok(knocks().every(source => source.stopTime <= .25), 'A cancelled action stops its remaining knocks.');
     assert.equal(game.houseStep, 2);
+  });
+});
+
+test('replay keeps the same beat as the painted calls when decoding takes time', async () => {
+  await withAudio(async (audio, context) => {
+    const fetch = globalThis.fetch;
+    try {
+      globalThis.fetch = async path => ({ arrayBuffer: async () => path });
+      context.decodeAudioData = async path => { context.advance(context.currentTime + .06); return path; };
+      await audio.effect('fox', 'percy', 'knock');
+      const calls = context.sources().filter(source => typeof source.buffer === 'string');
+      const base = context.currentTime;
+      assert.deepEqual(calls.map(s => s.startTime), [base, base + .52, base + 1.04]);
+      audio.effect();
+      assert.ok(calls.every(s => s.stopTime < .3), 'Clearing the row also cancels upcoming sounds.');
+    } finally { globalThis.fetch = fetch; }
+  });
+});
+
+// Use real audio scheduling with main's focus and drawing loop. Only the
+// browser, its clock, and the bundled files are simulated.
+for (const [label, painted, blur] of [
+  ['a slow first guest waits for the full cast before replay'],
+  ['after blur the next guest is heard once on the same beat as the pose', .2, .2],
+  ['blur between frames captures the audio position across a cue boundary', .50, .55],
+  ['overlapping guest calls both resume until their own ends', .60, .60],
+  ['the last call resumes after the last highlight ends', 1.10, 1.10],
+  ['a completed line stays silent after blur', 2, 2],
+]) test(label, async () => {
+  const slow = blur === undefined;
+  await withAudio(async (audio, clock) => {
+    const fetch = globalThis.fetch;
+    const app = entryPoint();
+    try {
+      globalThis.fetch = async path => ({ arrayBuffer: async () => path });
+      let release;
+      const wait = new Promise(resolve => { release = resolve; });
+      clock.decodeAudioData = async path => {
+        if (slow && path.endsWith('deer.wav')) await wait;
+        // Durations of the bundled 16 kHz deer and owl calls.
+        return { path, duration: path.endsWith('deer.wav') ? .86 : 1.30 };
+      };
+      jumpTo(app, 'serve');
+      app.frame(0);
+      app.window.fire('keydown', { code: 'KeyE' });
+      app.frame(50);
+      app.window.fire('keyup', { code: 'KeyE' });
+      app.action('story-cook', '4');
+      app.action('story-free');
+      app.action('story-call', 'deer');
+      app.action('story-call', 'owl');
+      if (!app.view.sound) app.action('sound', '', { isTrusted: true });
+      assert.equal(app.view.sound, true);
+      Object.assign(app.audio, audio);
+      app.frame(100);
+      app.action('story-replay');
+      const heard = id => clock.sources().filter(s => s.buffer?.path?.endsWith(id + '.wav') && !(s.stopTime <= s.startTime));
+      const cue = () => performance({ ...app.view, game: app.game }).cue;
+      await new Promise(resolve => setImmediate(resolve));
+      if (slow) {
+        clock.advance(.8);
+        app.frame(900);
+        assert.equal(heard('owl').length, 0, 'No guest can start ahead of a slow first call.');
+        assert.equal(cue(), 'deer');
+        release();
+        await new Promise(resolve => setImmediate(resolve));
+        assert.equal(heard('deer')[0].startTime, .8);
+      } else {
+        clock.advance(painted);
+        app.frame(100 + painted * 1000);
+        clock.advance(blur);
+        app.window.fire('blur');
+        clock.advance(5);
+        const firstNewSource = clock.sources().length;
+        app.window.fire('focus');
+        app.frame(5100);
+        await new Promise(resolve => setImmediate(resolve));
+        const resumed = clock.sources().slice(firstNewSource).filter(s => s.buffer?.path);
+        const pending = [['deer', 0, .86], ['owl', .52, 1.30]].filter(([, start, duration]) => blur < start + duration);
+        assert.equal(cue(), blur < .52 ? 'deer' : 'owl');
+        assert.equal(resumed.length, pending.length);
+        for (const [id, start] of pending) {
+          const sound = resumed.find(s => s.buffer.path.endsWith(id + '.wav'));
+          assert.ok(sound, id);
+          assert.equal(sound.startTime, 5 + Math.max(0, start - blur));
+          assert.equal(sound.startOffset, Math.max(0, blur - start));
+        }
+        if (blur >= .52) return;
+      }
+      const next = slow ? 1.32 : 5.32;
+      assert.deepEqual(heard('owl').map(s => s.startTime), [next]);
+      clock.advance(next + .01);
+      app.frame((next + .11) * 1000);
+      assert.equal(cue(), 'owl');
+      app.action('story-clear');
+      assert.ok(heard('owl')[0].stopTime < next + .1);
+    } finally { app.dispose(); globalThis.fetch = fetch; }
+  });
+});
+
+test('a missing guest keeps its slot, and a canceled load cannot interrupt a fresh call', { timeout: 4000 }, async () => {
+  await withAudio(async (audio, clock) => {
+    const fetch = globalThis.fetch;
+    try {
+      globalThis.fetch = async path => ({ arrayBuffer: async () => path });
+      let release;
+      const waiting = new Promise(resolve => { release = resolve; });
+      clock.decodeAudioData = path => {
+        if (path.endsWith('fox.wav')) return waiting;
+        if (path.endsWith('deer.wav')) return new Promise(() => {});
+        return path;
+      };
+      const canceled = audio.effect('fox', 'percy');
+      const fresh = audio.effect('deer', 'owl');
+      release('fox');
+      await fresh;
+      await canceled;
+      const heard = clock.sources().filter(source => typeof source.buffer === 'string');
+      assert.deepEqual(heard.map(s => [s.buffer, s.startTime]), [['/assets/story/owl.wav', .52]]);
+    } finally { globalThis.fetch = fetch; }
+  });
+});
+
+test('finishing together plays all remaining calls in order, followed by Percy', async () => {
+  await withAudio(async (audio, context) => {
+    const fetch = globalThis.fetch;
+    try {
+      globalThis.fetch = async path => ({ arrayBuffer: async () => path });
+      context.decodeAudioData = async path => path;
+      const order = ['deer', 'fox', 'owl', 'percy'];
+      await audio.effect(...order);
+      const sounds = context.sources().filter(source => typeof source.buffer === 'string');
+      assert.deepEqual(sounds.map(source => source.buffer), order.map(id => '/assets/story/' + id + '.wav'));
+      assert.ok(sounds.every((source, i) => !i || source.startTime > sounds[i - 1].startTime));
+      audio.setPaused(true);
+      assert.ok(sounds.every(source => source.stopTime < .1));
+    } finally { globalThis.fetch = fetch; }
   });
 });

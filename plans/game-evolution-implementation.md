@@ -1,17 +1,19 @@
 # Game evolution implementation plan
 
+Historical contract, implemented and merged on October 20, 2026. The instructions below record the earlier implementation, not pending work. See [README](../README.md) for current play and development instructions. Old binary evidence and most snapshots were deleted in the November 14 cleanup; retained summaries preserve outcomes and limits.
+
 ## Status and authority
 
 Planning is complete. The October 20 follow-up resolves sound after Continue, database disconnects, and New walk labels, including exact cancellation, recovery, and status rules. Both scoped cross-provider review passes ran. Final corrections were checked locally and weren’t independently reviewed again under the two-pass cap. The [review record](../reviews/game-evolution-plan/REVIEW.md) preserves findings, dispositions, and limits. Don’t execute the game changes under the planning request.
 
-Implementation status, October 20: all five milestones are implemented across attempts 01 and 02. Attempt 02 wired the world visuals, added the owed design guards, fixed two interface regressions that browser checks found (title focus and the status banner over the prompt), and ran the acceptance checks on a frozen production build. At the owner's request it also replaced the dance video with `DrQMROGD-EE`, a 1984 live recording of the same song, which supersedes contract 6's “current Karel Gott video” for the video only. Evidence and remaining limits are in `evidence/game-evolution/attempt-02/PROGRESS.md` (local only). Native Czech editing, listening checks, physical phones, and the owner's judgment of the new art and the dance beat remain unverified. The review gate ran on both attempts. Its fixes, and the findings left for the owner, are recorded there.
+Implementation status, October 20: all five milestones are implemented across attempts 01 and 02. Attempt 02 wired the world visuals, added the owed design guards, fixed two interface regressions that browser checks found (title focus and the status banner over the prompt), and ran the acceptance checks on a frozen production build. The initially requested `DrQMROGD-EE` upload later failed embedded playback. The owner selected a working newer performance, `usk0WKKoHOk`, which is the current video in `src/finale.js`. The fix was merged as `d2d0e05`. Evidence and remaining limits are in `evidence/game-evolution/attempt-02/PROGRESS.md` (local only). Native Czech editing, listening checks, physical phones, and the owner's judgment of the new art and the dance beat remain unverified. The review gate ran on both attempts. Its fixes, and the findings left for the owner, are recorded there.
 
 - Created October 19, 2026, for `/Users/johncampbell/Documents/ChatGPT/Potato game 2`.
 - Owner requests: “Propose an evolution of this game that will take it to the next level of polish, eccentricity, and impressiveness.” Later: “the animal dialogues should be a kind of quiz, not just an exchange, based on facts or established thought experiments.” Finally: “when you have the final plan, please run it through the cross-provider rule. I want a refined implementation plan a fresh session can run with”.
 - Deliverables now: this implementation plan, the linked question pack, and review records. No implementation, dependency installation, commit, push, publication, launcher rebuild, or local model execution is authorized by the planning request.
 - Follow-up request, October 20: “Resolve the three remaining concerns in the plan: sound after Continue, database disconnect handling, and new-walk labels. I want a fresh session to be able to execute it without unresolved design decisions.” The decisions below are requirements for implementation, with verification still to run against the future game.
 - A later request to implement the plan authorizes its local code, art, and verification work. Check that request once, then proceed within scope. Publication, commits, pushes, installation, new source photos, and local models retain their separate approval boundaries.
-- This is the implementation entry point for the evolution. `evolution-proposal.md` is its creative background. `storybook-character.md` records the preceding upgrade and remains historical evidence, not a second set of new work.
+- This records the completed evolution contract. The obsolete creative proposal and attempt-01 handoff were deleted during cleanup. `storybook-character.md` records the preceding upgrade and remains historical evidence, not a second set of new work.
 
 ## Intended experience
 
@@ -61,7 +63,7 @@ The existing JavaScript bundle warning remains. Baseline checks prove the curren
 7. Preserve current family likeness cues and existing source assets. Use distributed art as references. Don’t find or bundle new family photos. Read the imagegen skill before authorized art work. Don’t revive the rejected optical-flow or denser-gait experiments recorded in `evidence/animation-fluidity/VERIFICATION.md`.
 8. Keep historical evidence and unrelated changes. No broad cleanup, source rewrite, dependency upgrade, renderer replacement, or general cutscene framework.
 
-## Start a fresh implementation session
+## Historical implementation procedure
 
 1. Confirm that the current user request authorizes implementation. Read current project instructions, this plan, the quiz pack, and the review references under `~/prefs/references/`.
 2. Inspect the actual HEAD and dirty state. Reconcile current source with the anchors above. Preserve later changes and record conflicts by affected area. Don’t restore the recorded HEAD or assume the current dirty files belong to the new session.

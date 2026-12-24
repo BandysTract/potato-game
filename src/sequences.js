@@ -1,7 +1,8 @@
 import { CREATURES, FAIRIES, HOME, HOUSE_CAT, HOUSE_START, HOUSE_TARGETS, POTATOES, PRACTICE_SPOTS, SONGS, SONG_SITES } from './data.js';
 import { HOUSE_ACTIVITIES } from './dialogues.js';
 import { QUIZZES } from './quizzes.js';
-import { createGame, openQuiz } from './game.js';
+import { createGame, createJohnGame, openQuiz } from './game.js';
+import { LESSONS, prepareDirtbikeLesson } from './dirtbike.js';
 
 // A scene entry prepares a fresh, playable state. Quiz variants share an
 // entry so every question stays reachable without crowding the panel.
@@ -21,6 +22,11 @@ export const SEQUENCES = [
   { id: 'ending-goddess', group: 'Endings', label: 'Slavic goddess', detail: 'Hana’s original ending.' },
 ];
 
+export const JOHN_SEQUENCES = [
+  ...LESSONS.map((lesson, index) => ({ id: `john-lesson-${index + 1}`, group: 'Tommy’s course', label: lesson.titleKey, detail: lesson.instructionKey })),
+  { id: 'john-graduation', group: 'Tommy’s course', label: 'Graduation', detail: 'Permission to ride around a small meadow.' },
+];
+
 function readySupplies(game) {
   game.potatoes = POTATOES.map(({ id }) => id);
   game.tears = FAIRIES.map(({ id }) => id);
@@ -34,6 +40,12 @@ function standNear(game, target, offset = 1.3) {
 }
 
 export function createSequenceGame(id, language = 'cs') {
+  const johnIndex = JOHN_SEQUENCES.findIndex(entry => entry.id === id);
+  if (johnIndex >= 0) {
+    const game = createJohnGame(language);
+    prepareDirtbikeLesson(game, johnIndex);
+    return game;
+  }
   const sequence = SEQUENCES.find((entry) => entry.id === id || entry.variants?.some((variant) => variant.id === id));
   if (!sequence) return null;
   const game = createGame(language, () => 0);

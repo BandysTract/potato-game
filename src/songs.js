@@ -44,15 +44,16 @@ export const TUNES = {
   ] },
 };
 
-export function songPhrase(id) {
+export function songPhrase(id, kind) {
   const tune = TUNES[id];
   const notes = [];
   let at = 0;
-  // A complete opening phrase, followed by its answer when learning.
-  for (const [, measure] of tune.measures.slice(0, 4)) for (const [note, beats] of measure) {
+  // A short echo at the fairy. Keep the full phrase for gardens and practice.
+  const length = kind === 'learn' ? 2 : kind === 'preview' ? 1 : 4;
+  for (const [, measure] of tune.measures.slice(0, length)) for (const [note, beats] of measure) {
     notes.push({ note: note === null ? null : note + 12, at, duration: beats * 60 / tune.tempo });
     at += beats * 60 / tune.tempo;
   }
   return { notes, duration: at };
 }
-export const performanceDuration = (id, kind) => songPhrase(id).duration * (kind === 'learn' ? 2 : 1);
+export const performanceDuration = (id, kind) => songPhrase(id, kind).duration;

@@ -16,6 +16,17 @@ export function footAnchorX(pixels, width, top, bottom) {
   }
 }
 
+export function wheelAnchorX(pixels, width, top, bottom) {
+  // Both tire contacts matter, even when the nearer tire sits lower in the view.
+  let left = width, right = 0;
+  for (let y = Math.floor(bottom - (bottom - top) * .3); y <= bottom; y++) for (let x = 0; x < width; x++) {
+    if (pixels[(y * width + x) * 4 + 3] > 100) {
+      left = Math.min(left, x); right = Math.max(right, x);
+    }
+  }
+  return (left + right) / 2;
+}
+
 // One atlas load per character sheet. Frames are prepared once, never per tick.
 export function createPaintedCharacters() {
   const textures = [];
@@ -23,7 +34,7 @@ export function createPaintedCharacters() {
   const jobs = [];
   // fitGroup names the character or walking direction of each cell. Mirrored
   // frames repeat the first cells, facing the other way.
-  function atlas(url, columns, rows, fitGroup = null, mirrored = 0, columnEdges = null, rowEdges = null, fitWidth = false, anchorFeet = false) {
+  function atlas(url, columns, rows, fitGroup = null, mirrored = 0, columnEdges = null, rowEdges = null, fitWidth = false, anchorFeet = false, wheelCenters = null) {
     const cells = columns * rows;
     const frames = Array.from({ length: cells + mirrored }, () => {
       const canvas = document.createElement('canvas');
@@ -64,7 +75,8 @@ export function createPaintedCharacters() {
               minX = Math.min(minX, x); maxX = Math.max(maxX, x); top = Math.min(top, y); bottom = Math.max(bottom, y);
             }
           }
-          const centerX = anchorFeet ? footAnchorX(pixels, scratch.width, top, bottom) : (minX + maxX) / 2;
+          const centerX = anchorFeet === 'wheels' ? wheelAnchorX(pixels, scratch.width, top, bottom)
+            : anchorFeet ? footAnchorX(pixels, scratch.width, top, bottom) : (minX + maxX) / 2;
           return { minX, maxX, top, bottom, centerX };
         });
         // Each group's tallest pose sets its scale, so a standing figure keeps one
@@ -88,6 +100,11 @@ export function createPaintedCharacters() {
           const rect = rectFor(cell);
           target.drawImage(image, ...rect, 192 - centerX * scale,
             380 - bottom * scale, rect[2] * scale, rect[3] * scale);
+          if (wheelCenters?.[cell]) texture.userData.wheels = wheelCenters[cell].map(([x, y, radius]) => ({
+            x: (index >= cells ? -1 : 1) * (x - centerX) * scale / 384,
+            y: (4 + (bottom - y) * scale) / 384,
+            radius: radius * scale / 384,
+          }));
           texture.needsUpdate = true;
         });
         resolve();
@@ -120,6 +137,7 @@ export function createPaintedCharacters() {
   // The repair strip has wider room for Hana’s crown and bouquet.
   const headroom = atlas('/assets/characters/actions-headroom.png', 3, 1, frame => frame === 0 ? 'hana' : 'john', 0, [0, .42, .67, 1]);
 
+  const aldo = atlas('/assets/characters/aldo-storybook.png', 4, 2, () => 'aldo', 0, null, null, true);
   const hanaDance = atlas('/assets/characters/hana-dance-storybook.png', 4, 2, () => 'hana', 8, null, null, true, true);
   const johnDance = atlas('/assets/characters/john-dance-storybook.png', 4, 2, () => 'john', 0, null, null, true, true);
   const household = atlas('/assets/characters/family-care-storybook.png', 4, 2, frame => frame < 4 ? 'hana' : 'john', 0, null, [0, 455 / 887, 1], false, true);
@@ -128,7 +146,23 @@ export function createPaintedCharacters() {
   // Rows are Hana, then John. Frames 6 to 8 mirror Hana's idle frames to face left.
   const idle = atlas('/assets/characters/idle.png', 3, 2, frame => Math.floor(frame / 3), 3);
   const foliage = atlas('/assets/characters/foliage.png', 2, 2);
-  return { hanaDance, johnDance, care, bowls, walk, walkFrameCount, gather, gatherPickupProgress: 5 / gather.length, sing, singFrameCount, pet, petFrameCount, fairies, creatures, creatureFrameCount, actions: [...actions.slice(0, 8), ...headroom, actions[11]], cat, idle, foliage, ready: Promise.all(jobs), dispose() {
+  let dirtbike = null;
+  function loadDirtbike() {
+    if (dirtbike) return dirtbike;
+    const firstJob = jobs.length;
+    const wheels = {
+      0: [[99, 266, 29], [266, 306, 34]], 2: [[95, 296, 33], [285, 261, 28]],
+      4: [[95, 277, 28], [250, 313, 33]], 6: [[99, 304, 32], [279, 287, 28]],
+      8: [[97, 309, 30], [269, 314, 33]], 10: [[99, 324, 32], [279, 318, 28]],
+    };
+    const rider = atlas('/assets/characters/john-rider-storybook.png', 4, 3, () => 'rider', 12,
+      null, [0, 370 / 1086, 712 / 1086, 1], true, 'wheels', wheels);
+    const tommy = atlas('/assets/characters/tommy-coach-storybook.png', 3, 1,
+      () => 'coach', 0, [0, .31, .70, 1], [0, 640 / 1024], true, true);
+    dirtbike = { rider, tommy, ready: Promise.all(jobs.slice(firstJob)) };
+    return dirtbike;
+  }
+  return { loadDirtbike, aldo, hanaDance, johnDance, care, bowls, walk, walkFrameCount, gather, gatherPickupProgress: 5 / gather.length, sing, singFrameCount, pet, petFrameCount, fairies, creatures, creatureFrameCount, actions: [...actions.slice(0, 8), ...headroom, actions[11]], cat, idle, foliage, ready: Promise.all(jobs), dispose() {
     disposed = true;
     textures.forEach(texture => texture.dispose());
   } };

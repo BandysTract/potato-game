@@ -1,5 +1,75 @@
 import * as THREE from 'three';
 
+// Four small shared maps carry the cottage's brushwork. They are painted only
+// when the world is created and released with the rest of its scenery.
+export function createCottageTextures() {
+  let seed = 24671;
+  const random = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+  const maps = {};
+  for (const kind of ['wood', 'plaster', 'roof', 'curtain']) {
+    const canvas = document.createElement('canvas'); canvas.width = canvas.height = 512;
+    const c = canvas.getContext('2d');
+    c.fillStyle = { wood: '#c49c70', plaster: '#e8d6b2', roof: '#a96046', curtain: '#f0e4c6' }[kind];
+    c.fillRect(0, 0, 512, 512);
+    for (let i = 0; i < 44; i++) {
+      const x = random() * 512, y = random() * 512, radius = 25 + random() * 100;
+      c.fillStyle = radial(c, x, y, radius, [i % 2 ? '#fff3ca23' : '#594b3520', '#ffffff00']);
+      c.fillRect(0, 0, 512, 512);
+    }
+    if (kind === 'wood') {
+      for (let x = 0; x < 512; x += 64) {
+        c.fillStyle = x % 128 ? '#fff1cb16' : '#6b493016'; c.fillRect(x, 0, 64, 512);
+        line(c, [[x + 1, 0], [x + 1, 512]], '#624b364b', 2);
+        line(c, [[x + 4, 0], [x + 4, 512]], '#fce5b876', 2);
+      }
+      for (let i = 0; i < 65; i++) {
+        const x = random() * 512;
+        c.strokeStyle = i % 3 ? '#6e4d343b' : '#fff0c252'; c.lineWidth = 1 + random() * 2;
+        c.beginPath(); c.moveTo(x, 0); c.bezierCurveTo(x + 15, 160, x - 16, 355, x + 2, 512); c.stroke();
+      }
+      for (const [x, y] of [[100, 150], [282, 370], [461, 225]]) {
+        for (let r = 4; r < 25; r += 5) {
+          c.strokeStyle = '#72503650'; c.lineWidth = 1.5;
+          c.beginPath(); c.ellipse(x, y, r * .35, r, -.1, 0, Math.PI * 2); c.stroke();
+        }
+      }
+    }
+    if (kind === 'roof') {
+      for (let row = 0; row < 8; row++) for (let col = -1; col < 8; col++) {
+        const x = col * 74 + row % 2 * 37, y = row * 64;
+        c.fillStyle = gradient(c, 0, y, 0, y + 65, ['#c8835b', '#ac6247', '#874b3b']);
+        c.beginPath(); c.roundRect(x + 2, y - 3, 70, 65, [0, 0, 12, 12]); c.fill();
+        line(c, [[x + 6, y + 5], [x + 8, y + 43]], '#f1b48350', 3);
+        line(c, [[x + 15, y + 55], [x + 56, y + 55]], '#633e333e', 2);
+      }
+    }
+    if (kind === 'curtain') {
+      for (let x = 0; x < 512; x += 4) line(c, [[x, 0], [x, 512]], '#9e8d6826', 1);
+      for (let y = 0; y < 512; y += 5) line(c, [[0, y], [512, y]], '#fff9df55', 1);
+      for (const y of [40, 436, 476]) {
+        line(c, [[0, y], [512, y]], '#9a4e46', 4);
+        line(c, [[0, y + 8], [512, y + 8]], '#668b8b', 3);
+      }
+      for (let x = 32; x < 512; x += 64) {
+        shape(c, [[x - 12, 459], [x, 448], [x + 12, 459], [x, 470]], '#a35b4c');
+        line(c, [[x, 380], [x, 418]], '#698671', 3);
+        for (const side of [-1, 1]) {
+          ellipse(c, x + side * 9, 404, 10, 4, '#739080', side * .5);
+          ellipse(c, x + side * 8, 387, 9, 4, '#aa6854', side * -.5);
+        }
+        ellipse(c, x, 379, 5, 6, '#b47c53');
+      }
+    }
+    for (let i = 0; i < 1800; i++) {
+      c.fillStyle = i % 2 ? '#fff8d824' : '#4d403316';
+      c.fillRect(random() * 512, random() * 512, 1 + random() * 4, 1 + random() * 2);
+    }
+    const texture = new THREE.CanvasTexture(canvas); texture.colorSpace = THREE.SRGBColorSpace;
+    texture.wrapS = texture.wrapT = THREE.RepeatWrapping; maps[kind] = texture;
+  }
+  return { ...maps, dispose() { Object.values(maps).forEach(map => map.dispose()); } };
+}
+
 // Every new small prop shares one painted atlas, so the new scenery adds one
 // texture upload rather than one per prop. Cells keep transparent margins so
 // mipmaps don't bleed between neighbors.

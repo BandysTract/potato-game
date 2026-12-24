@@ -1,0 +1,28 @@
+/* The family remains visible above the conversation, as in forest encounters. */
+.has-family-encounter .play-surface { visibility: hidden; }
+.dialog-scrim.family-encounter { background: transparent; backdrop-filter: none; align-items: flex-end; padding: 12px; }
+.family-encounter .dialogue-dialog { width: min(760px, 100%); max-height: 49vh; padding: 16px 22px; overflow-y: auto; }
+.family-encounter .dialog-language { position: static; margin: 0 38px 6px 0; }
+.family-encounter [data-dialogue-kicker], .family-encounter .dialogue-theme, .family-encounter [data-character-portrait] { display: none; }
+.family-encounter h2 { font-size: 24px; margin: 0 0 6px; }
+.family-encounter .conversation-line { margin: 8px 0 0; padding: 0; }
+.family-encounter .opening-line { padding-bottom: 8px; }
+.family-encounter .speaker { margin-bottom: 3px; }
+.family-encounter .conversation-line p { font-size: 17px; line-height: 1.4; margin: 0; }
+.family-encounter .dialogue-choices { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.family-encounter .choice-invitation { grid-column: 1 / -1; margin: 8px 0 0; }
+.family-encounter .dialogue-choice { margin: 0; padding: 10px 30px 10px 12px; }
+.family-encounter .dialogue-result > .button { margin-top: 10px; }
+.family-encounter .reflection-line { padding: 8px 12px; }
+@media (max-width: 600px) {
+  .dialog-scrim.family-encounter { padding: 8px; }
+  .family-encounter .dialogue-dialog { padding: 12px 14px; }
+  .family-encounter .dialogue-choices { grid-template-columns: 1fr; }
+  .family-encounter .conversation-line p { font-size: 16px; }
+}
+@media (max-height: 450px) and (min-width: 601px) {
+  .family-encounter .dialogue-dialog { padding: 10px 18px; }
+  .family-encounter .dialog-language { float: right; margin: 0 32px 4px 10px; }
+  .family-encounter .conversation-line p { font-size: 15px; }
+  .family-encounter .dialogue-choice > span:first-child { font-size: 14px; }
+}

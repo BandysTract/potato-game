@@ -1,0 +1,4 @@
+#!/bin/zsh -f
+root="${0:A:h:h:h:h:h}"
+export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
+exec node "$root/launcher/start-game.mjs" --app "$@"

@@ -1,8 +1,9 @@
+import { awaitingOutlet } from './garden-puzzles.js';
 import { songPhrase } from './songs.js';
 
 // Visual state for each garden's restoration. Values run from 0 (untouched)
 // to 1 (restored). The song's own note timing drives them, never frame counts.
-// Before the model awards a restoration, every reaction is provisional.
+// An unfinished song can still be interrupted, undoing its visual changes.
 export const SETTLE_SECONDS = .8;
 export const WOODLAND_VINES = 6, WOODLAND_MUSHROOMS = 4, LATE_CAP = 3, MEADOW_FLOWERS = 6;
 
@@ -44,7 +45,9 @@ export function cottageValue(state, name) { return state.values[state.slots[name
 // Writes the state the garden should show right now into `state`.
 export function restorationTarget(state, site, game, moment = null, reduced = false) {
   const values = state.values;
-  const restored = Boolean(game.restoredSites?.includes(site.id));
+  // The bed stays wet after the song. The reward waits for the spout or can.
+  const restored = Boolean(game.restoredSites?.includes(site.id))
+    || site.id === 'cottage' && awaitingOutlet(game.gardenPuzzles?.cottage);
   const song = game.activeSong;
   const active = !restored && song?.kind === 'restore' && song.targetId === site.id && song.songId === site.songId
     && (site.id !== 'cottage' || (game.tears?.length || 0) >= 3);
@@ -87,8 +90,6 @@ export function restorationTarget(state, site, game, moment = null, reduced = fa
   } else if (site.id === 'cottage') {
     const slots = state.slots;
     if (restored) {
-      // The rain tapers off, and the watered garden keeps its changes.
-      values[slots.rain] = finish !== null && !reduced ? 1 - smooth(finish / .6) : 0;
       values[slots.fence] = .35; values[slots.leaves] = 1; values[slots.can] = 1; values[slots.bed] = 1;
     } else if (active) {
       const progress = clamp01(song.elapsed / phrases.rain.duration);

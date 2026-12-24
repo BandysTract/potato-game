@@ -1,5 +1,61 @@
 import * as THREE from 'three';
 
+// One translucent wash for the woods. The clear holes in each tree's shadow
+// let patches of sunlight through to the grass and the walking path below.
+export function canopyTexture(trees, random, size) {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 1536;
+  const c = canvas.getContext('2d');
+  c.translate(canvas.width / 2, canvas.height / 2);
+  c.scale(canvas.width / size, canvas.height / size);
+  const shade = c.createRadialGradient(0, 0, .04, 0, 0, 1);
+  shade.addColorStop(0, '#153d3cac');
+  shade.addColorStop(.58, '#16394086');
+  shade.addColorStop(1, '#253b4200');
+  function wash(x, z, w, h, opacity) {
+    c.save();
+    c.translate(x, z);
+    c.scale(w, h);
+    c.globalAlpha = opacity;
+    c.fillStyle = shade;
+    c.fillRect(-1, -1, 2, 2);
+    c.restore();
+  }
+  for (const { x, z, height, width, kind } of trees) {
+    if (!kind || Math.abs(x) > 46 || Math.abs(z) > 46) continue;
+    c.save();
+    c.translate(x, z);
+    c.rotate(-.64);
+    wash(.75, 0, 2.45, 1.15, .55);
+    wash(height * .43, 0, height * .42, width * .7, .4);
+    for (let i = 0; i < 13; i++) {
+      const along = random();
+      const depth = kind === 'fir' ? 1 - along * .65 : .7;
+      const u = (.16 + .57 * along) * height, v = (random() - .5) * depth * width;
+      wash(u, v, .85 + random() * .82, .67 + random() * .73, .36);
+      for (let j = 0; j < 11; j++) {
+        c.fillStyle = j % 3 ? '#15323f27' : '#29443938';
+        c.beginPath();
+        c.ellipse(u + random() * 2 - 1, v + random() * 2 - 1, .12 + random() * .32, .06 + random() * .13, random() * 3, 0, Math.PI * 2);
+        c.fill();
+      }
+    }
+    c.restore();
+  }
+  for (let i = 0; i < 230; i++) {
+    const x = (random() - .5) * size, z = (random() - .5) * size;
+    for (let j = 0; j < 24; j++) {
+      c.beginPath();
+      c.fillStyle = j % 3 ? '#fff1a333' : '#fff1ce3a';
+      c.ellipse(x + random() * 3 - 1.5, z + random() * 2 - 1, .09 + random() * .25, .085 + random() * .08, -.7 + random() * .4, 0, Math.PI * 2);
+      c.fill();
+    }
+  }
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  return map;
+}
+
 // Two shared bark maps are painted once, rather than stretched furniture grain.
 export function barkTexture(birch = false) {
   const canvas = document.createElement('canvas');

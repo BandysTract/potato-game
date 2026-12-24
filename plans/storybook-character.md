@@ -1,6 +1,8 @@
 # Storybook character implementation plan
 
-The next upgrade should make the fairy encounters, forest conversations, and family homecoming feel more personal. Keep the gentle Czech woodland adventure, its affectionate family humor, and its unhurried play. Spend the work on framing, expressive actions, a warmer cottage, and connections between the forest and evening.
+Historical contract, completed in October 2026 and followed by the game evolution. Animal conversations were later replaced by quizzes. See [README](../README.md) for current behavior. Old captures, builds, and most snapshots were deleted during the November 14 cleanup; retained summaries preserve outcomes and limits.
+
+The original upgrade aimed to make the fairy encounters, forest conversations, and family homecoming feel more personal. Keep the gentle Czech woodland adventure, its affectionate family humor, and its unhurried play. Spend the work on framing, expressive actions, a warmer cottage, and connections between the forest and evening.
 
 ## Status and authority
 
@@ -11,8 +13,8 @@ The next upgrade should make the fairy encounters, forest conversations, and fam
 - User request: “Write this up as a plan, then run it through the cross-provider reviewer gate and then edit in place accordingly. The goal is a robust, detailed plan a fresh session can execute on independently.”
 - The requested output is the reviewed plan. Editing the plan in place doesn’t authorize implementing the game, committing, pushing, publishing, rebuilding the desktop app, installing dependencies, or running local models.
 - A later instruction to execute the plan authorizes its local code, artwork, and verification work, subject to then-current instructions and permissions. Commit, push, publication, installation, and local model execution still need their own authority.
-- The plan is the execution entry point for the upgrade. Older `PLAN.md` and evidence folders describe earlier work. Use them for specific evidence, not as current task authority.
-- Pre-existing untracked `scripts/` belongs to earlier work. Preserve it. The plan must remain executable without those scripts.
+- The plan records the completed upgrade. The old root `PLAN.md` was deleted during cleanup.
+- The historical one-off `scripts/` helpers were deleted during cleanup. Maintained checks run through `npm test`.
 
 ## The five outcomes
 
@@ -63,7 +65,7 @@ Baseline verification for the planning task: `npm test` exited 0 with 130 tests 
 
 Previous animation evidence is in `evidence/animation-fluidity/VERIFICATION.md`. It records rejected optical-flow experiments, rejected denser walking art, and limits on physical phone performance. Keep those decisions intact. Don’t revive rejected approaches because their files still exist.
 
-## Start a fresh implementation session
+## Historical implementation procedure
 
 1. Read the plan, current project instructions, and the current review references under `~/prefs/references/`. Check current authority before executing anything beyond local implementation.
 2. Run `git status --short`, `git log -5 --oneline`, and inspect changes since the recorded baseline. Record the actual starting commit and dirty paths in a new attempt folder. Don’t overwrite, revert, or absorb unrelated changes. Stop only the affected work if another edit conflicts with a named contract.

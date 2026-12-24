@@ -84,17 +84,6 @@ function paintPath(c, d, fill, stroke, width = 1) {
   if (stroke) { c.strokeStyle = stroke; c.lineWidth = width; c.stroke(path); }
 }
 
-function hand(c, x, y, angle, skin, grip = false, scale = 1) {
-  c.save(); c.translate(x, y); c.rotate(angle); c.scale(scale, scale);
-  paintPath(c, grip
-    ? 'M-3 0 Q-5 5 -4 10 Q-3 15 1 14 Q6 14 6 10 L5 6 Q10 3 7 1 Q5 0 3 5 L3 0Z'
-    : 'M-3 0 Q-3 4 -5 7 L-4 15 Q-3 18 -2 14 L-1 17 Q0 20 1 16 L2 17 Q3 19 4 15 L4 8 Q9 4 7 2 Q6 1 3 5 L3 0Z',
-    skin, '#a776603c', .7);
-  if (grip) for (let i = 0; i < 3; i++) line(c, [[-2, 7 + i * 2], [3, 8 + i * 2]], '#aa765e', .65);
-  else { line(c, [[-2, 9], [-2, 14]], '#b6856966', .7); line(c, [[1, 10], [1, 15]], '#b6856966', .7); }
-  c.restore();
-}
-
 function basket(c, x = 141, y = 188) {
   c.save(); c.translate(x, y);
   paintPath(c, 'M-18 0 C-20 -39 21 -41 22 -2', null, '#6e4c32', 4);
@@ -104,37 +93,6 @@ function basket(c, x = 141, y = 188) {
   for (let i = 0; i < 5; i++) paintPath(c, `M${-21 + i} ${6 + i * 5} Q0 ${12 + i * 5} ${22 - i} ${5 + i * 5}`, null, '#e1bd806b', 1.4);
   for (let x = -16; x < 20; x += 6) paintPath(c, `M${x} 2 Q${x - 2} 18 ${x * .75} 30`, null, '#74563280', .9);
   c.restore();
-}
-
-function aldoCot(handPose = 0) {
-  return texture(384, 300, c => {
-    // Aldo lies on his back on a flat mattress, inside a cot with raised rails.
-    const wood = gradient(c, 70, 90, 310, 270, ['#e0c391', '#b58c58', '#886d49']);
-    for (const x of [58, 315]) line(c, [[x, 99], [x, 285]], '#9b7d54', 12);
-    shape(c, [[56, 126], [288, 100], [330, 161], [96, 192]], '#b49364');
-    shape(c, [[64, 136], [285, 112], [319, 160], [99, 185]], '#eee6cc');
-    line(c, [[73, 139], [284, 117], [308, 156]], '#fff5dd', 4);
-    // A fitted sleeper follows the baby's bent knees and relaxed little arms.
-    paintPath(c, 'M163 143 Q178 132 199 137 Q216 125 233 134 L261 143 Q276 155 260 171 L233 174 Q215 181 196 171 L176 172 Q161 164 163 143Z', gradient(c, 165, 134, 258, 170, ['#f2e5c5', '#d8d1ad', '#b7b799']), '#b7b49366', .8);
-    paintPath(c, 'M219 139 Q224 152 239 155 L259 155 M206 151 Q217 157 218 170 M174 144 Q184 152 189 160', null, '#9eaa8c90', 1.2);
-    paintPath(c, 'M128 132 C137 119 157 125 166 139 Q173 157 161 169 Q146 180 130 170 C119 159 119 143 128 132Z', gradient(c, 127, 133, 162, 165, ['#f0c7a5', '#dfad8c', '#b8896b']), '#b5886c44', .8);
-    paintPath(c, 'M158 151 Q171 149 167 157 Q161 164 157 158Z', '#d6a381');
-    paintPath(c, 'M127 135 Q139 125 150 131 M131 133 Q140 127 146 131', null, '#9a7653', 2);
-    paintPath(c, 'M129 151 Q134 155 139 151 M146 150 Q151 154 155 150', null, '#76654e', 1.25);
-    paintPath(c, 'M141 153 Q138 159 143 159', null, '#b77f64', .8);
-    paintPath(c, 'M137 164 Q142 168 148 163', null, '#ae725c', 1.1);
-    ellipse(c, 130, 160, 4, 2, '#cc8e7666');
-    paintPath(c, 'M177 146 Q169 139 160 144 L162 150 Q170 148 175 156Z', '#e2b48f');
-    hand(c, handPose === 1 ? 156 : 159, handPose === 1 ? 137 : handPose === 2 ? 146 : 143, handPose === 1 ? -1.8 : -1.35, '#e6ba97', handPose !== 2, .62);
-    paintPath(c, 'M177 159 Q171 164 178 169 Q185 173 192 168', '#e4b895', '#ba967880', .8);
-    for (const x of [102, 146, 190, 234, 278, 322]) line(c, [[x, 173 - (x - 102) * .11], [x, 252 - (x - 102) * .11]], wood, 8);
-    line(c, [[94, 181], [331, 155]], wood, 13);
-    line(c, [[94, 255], [331, 229]], wood, 12);
-    line(c, [[58, 126], [95, 182]], wood, 12);
-    line(c, [[58, 208], [95, 254]], wood, 12);
-    for (const [x, y] of [[58, 103], [95, 157], [315, 78], [332, 131]]) volume(c, x, y, 8, 9, '#efd6a2', '#c5a06c', '#92734d');
-    line(c, [[97, 179], [329, 153]], '#f1d7a7', 3);
-  });
 }
 
 function fir(variant = 0) {
@@ -337,9 +295,33 @@ function potato() {
   });
 }
 
+export function createDirtbikeTextures() {
+  const signs = [1, 2, 3].map(number => texture(160, 132, c => {
+    shape(c, [[12, 24], [144, 17], [151, 103], [15, 111]], '#76563c');
+    shape(c, [[18, 28], [140, 23], [145, 96], [21, 104]], '#d9ba7c');
+    for (const y of [42, 72, 91]) line(c, [[25, y], [138, y - 5]], '#ac87584d', 2);
+    volume(c, 57, 65, 31, 25, '#f0d18d', '#bd9253', '#96703e', -.25);
+    ellipse(c, 44, 59, 2, 2, '#96703e'); ellipse(c, 64, 76, 2, 2, '#96703e');
+    c.font = 'bold 72px Georgia, serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.strokeStyle = '#fbf1d4'; c.lineWidth = 7; c.strokeText(String(number), 105, 65);
+    c.fillStyle = '#354c3b'; c.fillText(String(number), 105, 65);
+    for (const [x, y] of [[25, 34], [135, 91]]) ellipse(c, x, y, 3, 3, '#755f42');
+  }));
+  const arrow = texture(128, 128, c => {
+    shape(c, [[18, 49], [74, 49], [74, 27], [114, 64], [74, 101], [74, 79], [18, 79]], '#3c5140');
+    shape(c, [[23, 54], [79, 54], [79, 39], [102, 64], [79, 89], [79, 74], [23, 74]], '#f6e4ae');
+  });
+  const spokes = texture(128, 128, c => {
+    for (let i = 0; i < 5; i++) {
+      const a = i * Math.PI * 2 / 5;
+      line(c, [[64 + Math.cos(a) * 10, 64 + Math.sin(a) * 10], [64 + Math.cos(a) * 49, 64 + Math.sin(a) * 49]], '#dfd6b8', 2);
+    }
+  });
+  return { signs, arrow, spokes, dispose() { [...signs, arrow, spokes].forEach(map => map.dispose()); } };
+}
+
 export function createSpriteTextures() {
   const maps = {
-    aldoCot: [aldoCot(), aldoCot(1), aldoCot(2)],
     fir: [0, 1, 2].map(fir),
     birch: [0, 1].map(birch),
     flowers: flowers('cream'),

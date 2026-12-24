@@ -2,10 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { BOUNDS, CREATURES, FAIRIES, HOME, HOUSE_OBSTACLES, HOUSE_START, HOUSE_TARGETS, OBSTACLES, POTATOES, START, SONGS, SONG_SITES, HOUSE_CAT, HOUSE_BOUNDS } from '../src/data.js';
-import { answerQuiz, cancelSong, chooseSong, createGame, finishConversation, getGoal, getNearby, setLanguage, setMessage, startGame, step } from '../src/game.js';
+import { actOnGardenPuzzle, answerQuiz, cancelSong, chooseSong, createGame, finishConversation, getGoal, getNearby, setLanguage, setMessage, startGame, step } from '../src/game.js';
 import { HOUSE_ACTIVITIES, DIALOGUES } from '../src/dialogues.js';
 import { QUIZZES, QUIZ_IDS, findQuiz } from '../src/quizzes.js';
 import { CS, placeName, t } from '../src/i18n.js';
+import { createSnapshot, decodeRecord, restoreGame } from '../src/save.js';
 import { performanceDuration } from '../src/songs.js';
 
 const idle = { x: 0, y: 0, interact: false };
@@ -99,6 +100,10 @@ function sing(game, fairy) {
   step(game, idle, game.activeSong.duration - .01);
   assert.ok(!game.tears.includes(fairy.id));
   step(game, idle, .02);
+  assert.deepEqual(game.pendingCalls, [song.id]);
+  press(game);
+  assert.equal(game.activeSong.phase, 'answer');
+  step(game, idle, game.activeSong.duration);
   assert.ok(game.tears.includes(fairy.id));
   assert.ok(game.learnedSongs.includes(song.id));
 }
@@ -107,11 +112,15 @@ function restore(game, site, songId = site.songId) {
   visit(game, site);
   press(game);
   assert.equal(game.songSite, site.id);
+  assert.equal(actOnGardenPuzzle(game, { siteId: site.id, action: 'help' }), true);
   assert.equal(chooseSong(game, songId), true);
   assert.equal(game.activeSong.duration, performanceDuration(songId, 'restore'));
   step(game, idle, game.activeSong.duration - .01);
   assert.ok(!game.restoredSites.includes(site.id));
   step(game, idle, .02);
+  if (site.id === 'cottage' && songId === site.songId && game.tears.length === 3) {
+    assert.equal(actOnGardenPuzzle(game, { siteId: site.id, action: 'move', value: 'spout' }), true);
+  }
 }
 
 const permutations = items => items.length ? items.flatMap((item, i) => permutations(items.filter((_, j) => j !== i)).map(rest => [item, ...rest])) : [[]];
@@ -234,7 +243,7 @@ test('potatoes require proximity and each patch yields only one potato', () => {
   assert.match(game.message, /1 of 6/);
 });
 
-test('a press starts automatic learning, release continues it, and held input cannot duplicate rewards', () => {
+test('a finished call waits for an answer, and held input cannot duplicate rewards', () => {
   const game = playing();
   visit(game, FAIRIES[0]);
   press(game);
@@ -247,6 +256,11 @@ test('a press starts automatic learning, release continues it, and held input ca
   assert.deepEqual(game.tears, []);
   step(game, { interact: true }, active.duration / 2);
   assert.equal(game.activeSong, null);
+  frames(game, 100, { interact: true });
+  assert.deepEqual(game.learnedSongs, []);
+  press(game);
+  assert.equal(game.activeSong.phase, 'answer');
+  step(game, { interact: true }, game.activeSong.duration);
   assert.deepEqual(game.learnedSongs, ['woodland']);
   assert.deepEqual(game.tears, [FAIRIES[0].id]);
   frames(game, 100, { interact: true });
@@ -256,6 +270,38 @@ test('a press starts automatic learning, release continues it, and held input ca
   assert.deepEqual(game.learnedSongs, ['woodland']);
   assert.deepEqual(game.tears, [FAIRIES[0].id]);
   assert.deepEqual(game.potatoes, []);
+});
+
+test('Běla remembers a finished call and the garden saves the order only after restoration', () => {
+  const snapshot = game => createSnapshot(game, { language: 'en', sound: false, guidance: true }, 'walk');
+  const reload = game => restoreGame(decodeRecord(JSON.stringify(snapshot(game))).payload, createGame);
+  const walk = playing();
+  visit(walk, FAIRIES[0]);
+  press(walk);
+  step(walk, idle, walk.activeSong.duration);
+  const game = reload(walk);
+  assert.deepEqual(game.tears, []);
+  press(game);
+  assert.equal(game.activeSong.phase, 'answer');
+  step(game, idle, game.activeSong.duration - .15);
+  step(game, { x: 1 }, .05);
+  assert.deepEqual(game.pendingCalls, ['woodland']);
+  press(game);
+  assert.equal(game.activeSong.phase, 'answer');
+  step(game, idle, game.activeSong.duration);
+  assert.deepEqual(game.pendingCalls, []);
+  visit(game, SONG_SITES[0]);
+  press(game);
+  const order = ['owl', 'deer', 'fox'];
+  for (const value of order) assert.ok(actOnGardenPuzzle(game, { siteId: 'woodland', action: 'move', value }));
+  assert.ok(chooseSong(game, 'woodland'));
+  assert.deepEqual(reload(game).singers, []);
+  step(game, idle, game.activeSong.duration);
+  assert.deepEqual(reload(game).singers, order);
+  for (const bad of [{ singers: ['owl','owl','deer'] }, { singers: ['owl'] }, { singers: ['deer','badger','fox'] },
+    { pendingCalls: ['woodland'] }, { pendingCalls: ['rain','rain'] }, { meadowFlowers: 'gold' }, { rainSound: 'can' }]) {
+    assert.equal(decodeRecord(JSON.stringify({ ...snapshot(game), ...bad })).status, 'invalid');
+  }
 });
 
 test('movement and explicit cancellation stop a song before any reward', () => {
@@ -293,6 +339,7 @@ test('song choice requires a learned song, an open nearby site, and no active pe
   sing(game, FAIRIES[0]);
   visit(game, SONG_SITES[0]);
   press(game);
+  assert.equal(actOnGardenPuzzle(game, { siteId: 'woodland', action: 'help' }), true);
   // A stale selection received after the player position changes must be refused.
   const x = game.player.x;
   game.player.x += 3;
@@ -391,6 +438,8 @@ test('rain needs all three tears, and the house checks potatoes, tears, and rest
   restore(game, SONG_SITES[2]);
   assert.deepEqual(game.restoredSites, []);
   assert.equal(game.gardenWatered, false);
+  assert.equal(game.songSite, null);
+  assert.equal(game.gardenPuzzles.cottage.watered, false);
   assert.equal(game.messageKey, 'The garden needs all 3 fairy tears. Visit the remaining fairies first.');
   for (const fairy of FAIRIES.slice(0, 2)) sing(game, fairy);
   for (const site of SONG_SITES.slice(0, 2)) restore(game, site);
@@ -795,10 +844,13 @@ test('language changes preserve progress, active song identity, and an open conv
   assert.equal(game.activeSong, active);
   assert.deepEqual({ ...game, language: 'cs', message: singing.message }, singing);
   step(game, idle, active.duration - active.elapsed);
+  press(game);
+  step(game, idle, game.activeSong.duration);
   assert.deepEqual(game.tears, [FAIRIES[0].id]);
   assert.deepEqual(game.learnedSongs, ['woodland']);
   visit(game, SONG_SITES[0]);
   press(game);
+  assert.equal(actOnGardenPuzzle(game, { siteId: 'woodland', action: 'help' }), true);
   assert.equal(chooseSong(game, 'woodland'), true);
   const restoring = game.activeSong;
   step(game, idle, 1);

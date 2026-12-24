@@ -1,0 +1,113 @@
+/* Keep the walk visible. The basket holds the title, supplies, and invitations. */
+#ui[data-adventure="hana"] .masthead { align-items: center; top: max(14px, env(safe-area-inset-top)); left: 16px; right: 16px; gap: 5px; }
+#ui[data-adventure="hana"] .masthead button { min-height: 44px; min-width: 44px; }
+#ui[data-adventure="hana"] .game-nav .language-button { position: static; }
+#ui[data-adventure="hana"] .masthead .icon-button { border-radius: 24px; padding: 8px 14px; font-size: 13px; }
+#ui[data-adventure="hana"] .basket-open { background: #204534; color: #fff3cf; border-color: #ffe0a6; box-shadow: inset 0 0 0 2px #3f614d, 0 2px 6px #35211145; }
+#ui[data-adventure="hana"] .basket-open svg { width: 23px; height: 23px; }
+#ui[data-adventure="hana"] .basket-open:hover { background: #335f4a; }
+#ui[data-adventure="hana"] .basket-panel {
+  display: grid; width: max-content; max-width: min(295px, calc(100% - 24px));
+  top: calc(max(14px, env(safe-area-inset-top)) + 54px); left: 16px;
+  padding: 0; gap: 6px; background: none; border: 0; box-shadow: none;
+}
+#ui[data-adventure="hana"] .destination {
+  background: #fff6e2f5; color: #21392e; border: 1px solid #fff2d6; border-radius: 23px;
+  padding: 6px 14px 6px 6px; margin: 0; gap: 8px; width: fit-content; max-width: 100%; box-shadow: 0 2px 6px #35211132;
+}
+#ui[data-adventure="hana"] .destination-symbol { display: grid; width: 27px; height: 27px; color: #fff; background: #256183; }
+#ui[data-adventure="hana"] .destination-symbol svg { width: 22px; height: 22px; stroke-width: 2; }
+#ui[data-adventure="hana"] .destination strong { font-size: 13px; display: block; overflow: visible; }
+#ui[data-adventure="hana"] .destination:has(.tap-hint:not([hidden])) [data-goal-label] { display: none; }
+.tap-hint { font-size: 13px; font-weight: 600; }
+.interaction-wrap .play-sound-status { position: static; text-align: center; max-width: min(460px, 100%); }
+.interaction-wrap .play-sound-status:not(:empty) { margin-top: 6px; }
+#ui[data-adventure="hana"] .house-progress { display: none; }
+#ui[data-adventure="hana"] .region-label { top: 71px; right: 17px; }
+#ui[data-adventure="hana"] .event-toast:not(.visually-hidden) { top: 66px; left: 50%; max-width: min(420px, 42%); transform: translateX(-50%); }
+.fork-signs { display: flex; gap: 6px; }
+.fork-signs button {
+  display: flex; align-items: center; justify-content: center; gap: 5px; min-height: 44px;
+  padding: 6px 11px; background: #28523f; color: #fff6df; font-size: 13px; font-weight: 600;
+  border: 1px solid #ffe4a9; border-radius: 8px; box-shadow: 0 2px 8px #3e210b5c;
+}
+.fork-signs button + button { background: #256183; }
+.fork-signs button:hover { filter: brightness(1.2); }
+
+.map-dialog, .basket-dialog { background: #fff6e2; color: #21392e; }
+.map-dialog .dialog-close, .basket-dialog .dialog-close { min-height: 44px; min-width: 44px; }
+.basket-dialog { text-align: center; }
+.basket-dialog .basket-counts { justify-content: space-evenly; gap: 12px; }
+.basket-dialog .basket-count > span { flex-direction: column; align-items: center; }
+.basket-dialog .basket-count strong { font-size: 26px; }
+.basket-dialog .basket-count > span > span, .basket-dialog .basket-count strong span { font-size: 13px; }
+.basket-dialog .basket-count svg { width: 26px; height: 30px; }
+.basket-dialog .song-inventory { border-block: 1px dashed #bda677; padding: 14px 0; margin: 18px 0; gap: 3px; }
+.basket-dialog .song-inventory > span { flex: 1; align-items: center; flex-direction: column; gap: 5px; }
+.basket-dialog .song-inventory-name { display: block; font-size: 12px; }
+.basket-dialog .song-inventory > .is-learned::after { right: 15%; color: #20532e; font-weight: bold; font-size: 16px; }
+.basket-dialog h3 { margin: 0; font: 22px var(--serif); }
+.basket-singers { display: flex; justify-content: center; list-style: none; margin: 14px 0; padding: 0; gap: 12px; }
+.basket-singers:empty { display: none; }
+.basket-singers li { display: grid; justify-items: center; gap: 6px; font-size: 13px; font-weight: 600; }
+.basket-singers img {
+  width: clamp(48px, 17vw, 72px); aspect-ratio: 1; object-fit: contain; border-radius: 50%;
+  background: radial-gradient(#ffe1a0, #fff5d8); border: 1px solid #ad7a41; outline: 1px dashed #ad7a41; outline-offset: -5px;
+}
+.basket-dialog > p:not(:empty) { font-size: 14px; margin-top: 6px; }
+.basket-dialog .button { margin: 20px auto 0; background: #953d26; border-radius: 24px; }
+
+.map-dialog { padding: 22px; width: 752px; }
+.map-dialog .dialog-language { margin-bottom: 5px; }
+.map-dialog h2 { margin: 0 0 5px; }
+.map-dialog .map-description, .map-dialog .map-objective { font-size: 13px; line-height: 1.4; }
+.map-dialog .trail-map { margin: 0; }
+.map-dialog .map-label { font-size: 2.45px; font-weight: 600; }
+.map-dialog .map-note { font-size: 3.8px; fill: #235d79; font-weight: 700; }
+.map-dialog .map-north text { font-size: 2.8px; }
+.map-dialog .map-site-status { font-size: 1.8px; }
+.map-dialog .house-stop-label { font-size: .88px; }
+.map-dialog .house-stop-number { font-size: .92px; }
+.map-dialog .map-route, .map-dialog .map-pin { fill: none; stroke: #1d609d; stroke-width: .76; stroke-linejoin: round; }
+.map-dialog .map-route { stroke-dasharray: 1.35 .62; }
+.map-dialog .map-legend { margin-top: 10px; gap: 7px 14px; }
+.map-dialog .map-legend > span { font-size: 12px; }
+.map-dialog .map-objective { margin-top: 10px; padding-top: 9px; }
+[data-map-outdoors], [data-map-house], [data-map-john] { margin-top: 14px; }
+[data-map-outdoors]:has(.map-choices:not([hidden])) { display: grid; grid-template-columns: 1.2fr 1fr; gap: 16px; align-items: center; }
+.map-choices { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.map-choices button {
+  min-height: 44px; font-size: 13px; font-weight: 600; border-radius: 7px;
+  padding: 6px; color: #244235; background: #fff4d8; border: 1px solid #bba06b;
+}
+.map-choices button:last-child { grid-column: 1 / -1; }
+.map-choices button:hover { background: #ffe4a0; }
+.map-choices button[aria-pressed="true"] { background: #205c80; border-color: #fff; color: #fff; }
+#ui[data-phase="playing"] .map-dialog [data-pin] { cursor: pointer; }
+.map-player { pointer-events: none; }
+
+@media (max-width: 1040px) {
+  #ui[data-adventure="hana"] .event-toast:not(.visually-hidden) { left: auto; right: 16px; transform: none; }
+  #ui[data-adventure="hana"] .region-label { display: none; }
+}
+@media (max-width: 700px) {
+  #ui[data-adventure="hana"] .masthead, #ui[data-adventure="hana"] .basket-panel { left: 10px; right: 10px; }
+  #ui[data-adventure="hana"] .masthead .icon-button { padding: 7px 9px; }
+  #ui[data-adventure="hana"] .game-nav { gap: 4px; }
+  #ui[data-adventure="hana"] .game-nav .language-button { padding: 6px; font-size: 11px; }
+  #ui[data-adventure="hana"] .event-toast:not(.visually-hidden) { top: 115px; right: 10px; max-width: calc(100% - 20px); }
+  #ui[data-adventure="hana"] .play-surface:has(.fork-signs:not([hidden])) .event-toast:not(.visually-hidden) { top: 166px; }
+  .map-dialog { width: 455px; padding: 16px; }
+  [data-map-outdoors]:has(.map-choices:not([hidden])) { grid-template-columns: 1fr; gap: 12px; }
+  .map-dialog .map-label { font-size: 2.9px; }
+  .map-dialog .map-site-status { display: none; }
+  .map-dialog .house-stop-label { font-size: .95px; }
+}
+@media (max-width: 358px) {
+  #ui[data-adventure="hana"] .basket-open span { display: none; }
+}
+@media (max-height: 490px) and (min-width: 480px) {
+  #ui[data-adventure="hana"] .event-toast:not(.visually-hidden) { top: 65px; width: 39%; }
+  #ui[data-adventure="hana"] .interaction-wrap { left: 122px; right: 93px; bottom: 60px; padding: 0; }
+  #ui[data-adventure="hana"] .interaction { min-width: 0; }
+}

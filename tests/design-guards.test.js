@@ -352,11 +352,11 @@ test('John’s salt line follows the reveal it jokes about', () => {
   assert.ok(uiSource.indexOf('class="ending-joke"') > uiSource.indexOf('a Slavic goddess of home and harvest.'));
 });
 
-test('a singing spot names its song in the prompt', () => {
+test('Birch hollow offers a bird preview before learning and names the song afterward', () => {
   const spot = PRACTICE_SPOTS.find(({ songId }) => songId === 'woodland');
   for (const [language, learned, expected] of [
-    ['en', true, 'Press E to sing the woodland song again'], ['en', false, 'Learn the woodland song from Běla first.'],
-    ['cs', true, 'Stiskni E a znovu zazpívej lesní píseň'], ['cs', false, 'Nejdřív tě Běla naučí lesní píseň.'],
+    ['en', true, 'Press E to sing the woodland song again'], ['en', false, 'Listen to the bird'],
+    ['cs', true, 'Stiskni E a znovu zazpívej lesní píseň'], ['cs', false, 'Poslechni si ptáčka'],
   ]) {
     const game = startGame(createGame(language, () => 0));
     const root = new Element('div', { id: 'ui' });

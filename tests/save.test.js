@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BOUNDS, CREATURES, FAIRIES, HOME, HOUSE_BOUNDS, HOUSE_CAT, HOUSE_OBSTACLES, HOUSE_TARGETS, OBSTACLES, POTATOES, SONGS, SONG_SITES } from '../src/data.js';
-import { PLAYER_RADIUS, answerQuiz, chooseSong, createGame, finishConversation, getGoal, getNearby, startGame, step } from '../src/game.js';
+import { PLAYER_RADIUS, actOnGardenPuzzle, answerQuiz, chooseSong, createGame, finishConversation, getGoal, getNearby, startGame, step } from '../src/game.js';
 import { QUIZZES, QUIZ_IDS } from '../src/quizzes.js';
 import {
   MAX_SAVE_BYTES, SAVE_DB, SAVE_DB_VERSION, SAVE_FORMAT, SAVE_KEY, SAVE_STORE,
@@ -81,6 +81,8 @@ function sing(game, fairy) {
   press(game);
   assert.equal(game.activeSong?.kind, 'learn');
   step(game, idle, game.activeSong.duration + .01);
+  press(game);
+  step(game, idle, game.activeSong.duration);
   assert.ok(game.tears.includes(fairy.id));
 }
 
@@ -88,8 +90,10 @@ function restore(game, site) {
   visit(game, site);
   press(game);
   assert.equal(game.songSite, site.id);
+  assert.equal(actOnGardenPuzzle(game, { siteId: site.id, action: 'help' }), true);
   assert.equal(chooseSong(game, site.songId), true);
   step(game, idle, game.activeSong.duration + .01);
+  if (site.id === 'cottage') assert.equal(actOnGardenPuzzle(game, { siteId: site.id, action: 'move', value: 'spout' }), true);
   assert.ok(game.restoredSites.includes(site.id), `${site.id} should be restored`);
 }
 
@@ -131,6 +135,7 @@ const progressOf = game => ({
   language: game.language,
   player: { x: game.player.x, z: game.player.z, facing: game.player.facing, direction: game.player.direction },
   potatoes: game.potatoes, tears: game.tears, learnedSongs: game.learnedSongs, restoredSites: game.restoredSites,
+  pendingCalls: game.pendingCalls, singers: game.singers, meadowFlowers: game.meadowFlowers, rainSound: game.rainSound,
   gardenWatered: game.gardenWatered, houseStep: game.houseStep, dialogueNext: game.dialogueNext,
   quizCompleted: game.quizCompleted, talked: game.talked, percyPets: game.percyPets,
 });
@@ -159,14 +164,31 @@ function edited(base, change) { const payload = clone(base); change(payload); re
 
 // ---------- Snapshots and validation ----------
 
-test('a snapshot copies only the version-1 fields and none of the live walk state', () => {
+test('an original supper opens without invented choices and remains playable after saving again', () => {
+  // Produced by playing to supper with the original version 1 writer.
+  const raw = '{"format":1,"revision":"old-finished","checkpoint":"supper","player":{"x":5,"z":-5,"facing":1,"direction":0},"potatoes":["potato-1","potato-2","potato-3","potato-4","potato-5","potato-6"],"tears":["fairy-birch","fairy-ridge","fairy-stream"],"learnedSongs":["woodland","growth","rain"],"restoredSites":["woodland","meadow","cottage"],"houseStep":4,"dialogueNext":{"fox":0,"owl":0,"deer":0,"badger":0},"quizCompleted":[],"talked":[],"percyPets":0,"preferences":{"language":"en","sound":false,"guidance":true}}';
+  const slot = decodeRecord(raw);
+  assert.equal(slot.status, 'valid');
+  const game = restoreGame(slot.payload, createGame);
+  assert.equal(game.phase, 'won');
+  assert.deepEqual(game.singers, []);
+  assert.equal(game.rainSound, null);
+  assert.equal(game.meadowFlowers, null);
+  assert.equal(decodeRecord(encodeSnapshot(forestPayload(game))).status, 'valid');
+  for (const fields of [{ format: 2 }, { singers: [] }, { talked: ['fox'] }]) {
+    assert.equal(decodeRecord(JSON.stringify({ ...slot.payload, ...fields })).status, 'invalid');
+  }
+});
+
+
+test('a snapshot copies only the version-2 fields and none of the live walk state', () => {
   const game = fresh('cs');
   collect(game, POTATOES[0]);
   game.activeSong = { kind: 'learn' }; game.quizSession = { quizId: 'fox-monty', answerId: null };
   game.message = 'Saved?'; game.conversation = 'fox'; game.actionAnimation = { kind: 'gather' }; game.ending = 'goddess';
   const snapshot = createSnapshot(game, { language: 'cs', sound: false, guidance: true, extra: 1 }, 'r1');
   assert.deepEqual(Object.keys(snapshot), ['format', 'revision', 'checkpoint', 'player', 'potatoes', 'tears', 'learnedSongs', 'restoredSites',
-    'houseStep', 'dialogueNext', 'quizCompleted', 'talked', 'percyPets', 'preferences']);
+    'houseStep', 'dialogueNext', 'quizCompleted', 'talked', 'percyPets', 'preferences', 'pendingCalls', 'singers', 'meadowFlowers', 'rainSound']);
   assert.equal(snapshot.format, SAVE_FORMAT);
   assert.equal(snapshot.checkpoint, 'forest');
   assert.deepEqual(Object.keys(snapshot.player), ['x', 'z', 'facing', 'direction']);
@@ -212,7 +234,7 @@ test('decoding separates empty, unsupported, invalid, and valid records', () => 
   const raw = encodeSnapshot(forestPayload());
   assert.deepEqual(decodeRecord(undefined), { status: 'empty' });
   for (const value of [null, 0, 42, true, {}, [], { raw }, new Uint8Array(3)]) assert.deepEqual(decodeRecord(value), { status: 'unsupported' });
-  for (const value of ['', 'not json', '{', 'null', '[]', '"text"', JSON.stringify({ ...forestPayload(), format: 2 }),
+  for (const value of ['', 'not json', '{', 'null', '[]', '"text"', JSON.stringify({ ...forestPayload(), format: 3 }),
     JSON.stringify({ ...forestPayload(), format: '1' }), JSON.stringify({ format: 1 }), raw.slice(0, -1)]) {
     assert.deepEqual(decodeRecord(value), { status: 'invalid', raw: value });
   }
@@ -229,7 +251,7 @@ test('every field rule rejects malformed values', () => {
     'an array': () => [],
     'an extra field': p => { p.message = 'hi'; },
     'a missing field': p => { delete p.talked; },
-    'an unknown format': p => { p.format = 2; },
+    'an unknown format': p => { p.format = 3; },
     'an empty revision': p => { p.revision = ''; },
     'a numeric revision': p => { p.revision = 7; },
     'an unknown checkpoint': p => { p.checkpoint = 'title'; },

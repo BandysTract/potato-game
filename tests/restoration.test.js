@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { entryPoint, jumpTo } from './entry-harness.js';
 import { SONG_SITES } from '../src/data.js';
 import { songPhrase, performanceDuration } from '../src/songs.js';
 import { LATE_CAP, SETTLE_SECONDS, cottageValue, createRestorationState, phrasePosition, restorationTarget, settleRestoration } from '../src/restoration.js';
@@ -119,6 +120,42 @@ test('rain reaches the fence, then the leaves, then the watering can, and the ga
   assert.equal(cottageValue(target, 'rain'), 0, 'the rain ends');
   assert.equal(cottageValue(target, 'bed'), 1, 'the watered bed stays changed');
   assert.equal(cottageValue(target, 'can'), 1);
+});
+
+for (const reducedMotion of [false, true]) test(`the bed stays wet between the rain song and the outlet, reduced motion ${reducedMotion}`, () => {
+  const app = entryPoint({ reducedMotion });
+  const [target, display] = states('cottage');
+  const draw = seconds => {
+    restorationTarget(target, site('cottage'), app.game, app.view.moment, reducedMotion);
+    settleRestoration(display, target, seconds, reducedMotion);
+    return [cottageValue(display, 'rain'), cottageValue(display, 'bed')];
+  };
+  let time = 0;
+  const open = () => {
+    app.window.fire('keydown', { code: 'KeyE' });
+    app.frame(time += 50);
+    app.window.fire('keyup', { code: 'KeyE' });
+    assert.equal(app.view.overlay, 'songs');
+  };
+  try {
+    jumpTo(app, 'garden-cottage');
+    app.frame(time);
+    open();
+    app.action('gardenPuzzle', { siteId: 'cottage', action: 'help' });
+    app.action('chooseSong', 'rain');
+    app.frame(time += app.game.activeSong.duration * 1000 - 20);
+    assert.equal(draw(.05)[0], 1);
+    app.frame(time += 50);
+    assert.equal(app.view.overlay, 'songs');
+    app.action('close');
+    app.frame(time += 1000);
+    assert.equal(app.game.gardenWatered, false);
+    assert.deepEqual(draw(1), [0, 1], 'The rain has stopped and the roots stay wet.');
+    open();
+    app.action('gardenPuzzle', { siteId: 'cottage', action: 'move', value: 'spout' });
+    assert.equal(app.game.gardenWatered, true);
+    assert.deepEqual(draw(.05), [0, 1], 'Choosing the spout must not start another shower.');
+  } finally { app.dispose(); }
 });
 
 test('a wrong song or another garden’s song leaves a garden untouched', () => {
